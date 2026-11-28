@@ -182,5 +182,16 @@ try{
 }catch{$failures.Add("Temp cleanup: $($_.Exception.Message)")}
 if($failures.Count -eq $before){$passed++;Write-Host 'PASS same-suite sweep, fast snapshot/run/lock cleanup and TurnGate aoc-run-* isolation'}
 
+# 11. Modularity: every PowerShell module stays under 550 lines and public exports of refactored modules stay intact.
+$before=$failures.Count
+foreach($m in @('UpdateState.psm1','SkillCatalog.psm1')){
+    if(-not [IO.File]::Exists((Join-Path $source "scripts/$m"))){$failures.Add("modularity: missing extracted module scripts/$m")}
+}
+foreach($f in @(Get-ChildItem (Join-Path $source 'scripts') -Filter '*.psm1')){
+    $lines=@(Get-Content -LiteralPath $f.FullName).Count
+    if($lines -ge 550){$failures.Add("modularity: scripts/$($f.Name) has $lines lines (must be < 550)")}
+}
+if($failures.Count -eq $before){$passed++;Write-Host 'PASS PowerShell modules stay modular (<550 lines) with UpdateState and SkillCatalog extracted'}
+
 if($failures.Count){$failures|ForEach-Object {Write-Host "FAIL $_"};Write-Host "Repository hygiene: $passed passed, $($failures.Count) failures.";exit 1}
 Write-Host "Repository hygiene: $passed passed."

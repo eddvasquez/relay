@@ -6,6 +6,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Unreleased]
 ### Added
+- `scripts/UpdateState.psm1` y `scripts/SkillCatalog.psm1`: módulos extraídos de `UpdateCoordinator.psm1` y `LearningProposals.psm1` manteniendo 100 % sus funciones públicas exportadas (todos los `.psm1` bajo 550 líneas).
 - `tests/unix-parity.tests.ps1` (y registro en CI `governance`): verifica paridad de `install.sh` y `update.sh` (marca **Relay**, rama `stable`, protección contra `rm -rf`, hub separado `~/.agent-ops-hub`, estado XDG con `pwsh` y sintaxis `bash -n`).
 
 ### Changed
