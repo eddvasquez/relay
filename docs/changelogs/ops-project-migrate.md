@@ -4,6 +4,10 @@ Cambios relevantes de la skill `ops-project-migrate`. Formato [Keep a Changelog]
 
 ## [Unreleased]
 
+## [2.2.1] - 2026-11-28
+### Changed
+- Al revisar cambios propios en `AGENTS.md` (`AGENTS_REVIEW_REQUIRED`), explicar en lenguaje llano qué hace cada regla antes de decidir qué conservar o retirar.
+
 ## [2.2.0] - 2026-11-23
 ### Added
 - Explica el resultado GitHook de la migración (revisión automática al guardar) y qué hacer cuando el proyecto ya tiene un hook de otra herramienta.

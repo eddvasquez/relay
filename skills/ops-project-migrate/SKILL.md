@@ -1,6 +1,6 @@
 ---
 name: ops-project-migrate
-version: 2.2.0
+version: 2.2.1
 description: Evalúa y migra proyectos existentes a Agent Ops Core mediante un ejecutor verificable en Windows. Conserva memoria, reglas particulares y skills completas; rescata orígenes sin modificarlos, identifica conflictos y deja los cambios locales por defecto.
 triggers:
   - "ops-project-migrate"
@@ -44,7 +44,7 @@ El rescate abarca el árbol completo de cada skill reconocida: instrucciones, sc
 - **`AGENTS.md` con bloque gestionado:** los protocolos del marco viven entre `<!-- agent-ops:begin version=… hash=… -->` y `<!-- agent-ops:end -->`. Todo lo que está fuera es del proyecto y la migración nunca lo toca.
   - Si el bloque no se editó, se actualiza solo en cada versión y el texto exterior se conserva byte a byte.
   - Si se editó dentro del bloque, o el archivo es de un formato antiguo con reglas propias, devuelve `AGENTS_REVIEW_REQUIRED` con `AgentsProposal`: el bloque nuevo y, debajo de `## Reglas particulares del proyecto`, cada línea propia del original. Un archivo antiguo hecho solo con texto de plantillas oficiales se convierte solo, porque no hay nada del proyecto que perder.
-- **Revisión con el usuario:** guardar `AgentsProposal` fuera del proyecto (por ejemplo, en el scratchpad) y mostrarle las líneas de "Reglas particulares". Si alguna es texto obsoleto de una plantilla antigua que quiere quitar, ajustar el candidato y escribir esas líneas, una por línea, en un archivo de **eliminaciones aprobadas**. No quitar ninguna línea sin su aprobación explícita.
+- **Revisión con el usuario:** guardar `AgentsProposal` fuera del proyecto (por ejemplo, en el scratchpad) y mostrarle las líneas de "Reglas particulares" explicando en lenguaje llano qué hace cada regla o cambio propio, sin mostrar parches crudos ni jerga técnica salvo que la pida. Si alguna es texto obsoleto de una plantilla antigua que quiere quitar, ajustar el candidato y escribir esas líneas, una por línea, en un archivo de **eliminaciones aprobadas**. No quitar ninguna línea sin su aprobación explícita.
 - Aplicar con `-AgentsCandidatePath <candidato> -ExpectedAgentsHash <AgentsHash> [-ApprovedRemovalsPath <archivo>]`.
   - El ejecutor exige que el candidato contenga el bloque gestionado vigente sin modificar.
   - **Compuerta de conservación:** comprueba mecánicamente que cada línea propia del original siga en el candidato o figure en las eliminaciones aprobadas. Si falta alguna, devuelve `AGENTS_RULES_MISSING` con `MissingLines` y no escribe nada.
