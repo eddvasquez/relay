@@ -132,8 +132,8 @@ Test 'the credential pattern is the same one the public release policy uses' {
     $scan=[IO.File]::ReadAllText((Join-Path $source 'scripts/SecretScan.psm1'))
     Assert ($scan -match "\`$script:pattern='([^']+)'") 'Pattern not found in SecretScan.psm1'
     $pattern=$Matches[1]
-    $coordinator=[IO.File]::ReadAllText((Join-Path $source 'scripts/UpdateCoordinator.psm1'))
-    Assert ($coordinator.Contains("-match '$pattern'")) 'UpdateCoordinator.psm1 uses a different credential pattern'
+    $stateModule=[IO.File]::ReadAllText((Join-Path $source 'scripts/UpdateState.psm1'))
+    Assert ($stateModule.Contains("-match '$pattern'")) 'UpdateState.psm1 uses a different credential pattern'
 }
 Test 'staged backup, dump and credential file paths are blocked; examples and sql migrations pass' {
     foreach($bad in '.env','terraform.tfstate','config.php.bak','dump.sql','notes.swp','backup.zip','phpinfo.php'){

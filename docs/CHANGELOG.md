@@ -6,6 +6,10 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Unreleased]
 
+## [3.29.1] - 2026-11-28
+### Fixed
+- `tests/pre-commit.tests.ps1`: apunta la verificación del patrón de credenciales a `scripts/UpdateState.psm1` tras la extracción desde `UpdateCoordinator.psm1`.
+
 ## [3.29.0] - 2026-11-28
 ### Added
 - `scripts/UpdateState.psm1` y `scripts/SkillCatalog.psm1`: módulos extraídos de `UpdateCoordinator.psm1` y `LearningProposals.psm1` manteniendo 100 % sus funciones públicas exportadas (todos los `.psm1` bajo 550 líneas).
