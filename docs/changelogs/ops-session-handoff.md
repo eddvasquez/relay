@@ -4,6 +4,10 @@ Cambios relevantes de la skill `ops-session-handoff`. Formato [Keep a Changelog]
 
 ## [Unreleased]
 
+## [2.15.1] - 2026-11-28
+### Changed
+- Paso 3 (Reporte de 5 Puntos): con perfil `plain`, resumir el saludo de inicio en 2–3 líneas cotidianas orientadas a acción, ocultando hashes, rutas internas y nombres de scripts salvo que haya un problema o el usuario pida detalle técnico.
+
 ## [2.15.0] - 2026-11-27
 ### Added
 - `references/aprendizaje.md`: sección 6 documentando el comando silencioso de destilación de sesión (`session-distill.ps1`) en MODO SALIDA.

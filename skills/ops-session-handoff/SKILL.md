@@ -1,6 +1,6 @@
 ---
 name: ops-session-handoff
-version: 2.15.0
+version: 2.15.1
 description: Protocolo de Recepción (MODO ENTRADA) y Cierre de Turno (MODO SALIDA) con auditoría Git, actualizaciones verificadas al inicio de sesión y mandato anti-racionalización.
 triggers:
   - "ops-session-handoff"
@@ -72,7 +72,7 @@ Este inicio se ejecuta al invocar MODO ENTRADA; detectar la apertura de cualquie
 - Ejecuta `& "$ActivePath/scripts/project-hygiene.ps1" -ProjectPath <proyecto>` (solo lectura). Si `Status` es `FINDINGS`, menciona cada línea de `Lines` en el punto 1 del reporte con su arreglo (`Fix`). Nunca borres, muevas ni guardes esos archivos sin la aprobación expresa del usuario en esta sesión.
 
 ### Paso 3: Entrega del Reporte de 5 Puntos
-Entrega ÚNICAMENTE estos 5 puntos y **detén tu turno esperando el "OK" explícito del usuario**. Redáctalos según el perfil del Paso 0a: con `plain`, en lenguaje llano y con el glosario de `references/lenguaje.md` (por ejemplo, «cambios sin guardar» en lugar de «working tree sucio»):
+Entrega ÚNICAMENTE estos 5 puntos y **detén tu turno esperando el "OK" explícito del usuario**. Redáctalos según el perfil del Paso 0a: con `plain`, resume todo en 2–3 líneas cotidianas orientadas a acción (dónde quedamos, si hay cambios sin guardar y qué quiere hacer hoy), ocultando hashes, rutas internas y nombres de scripts salvo que haya un problema o el usuario pida detalle técnico (usa `references/lenguaje.md`):
 1. **Auditoría Git vs. Contexto:** Estado real del repositorio frente a `activeContext.md`.
 2. **Reglas Activas:** Las reglas activas de `reglas_proyecto.md`, cada una con su ID y el texto literal de su línea `Regla:` (`R-NNN: «…»`), nunca solo el ID (si son muchas, las que afectan al trabajo previsto y el total), más las restricciones clave de `systemPatterns.md`.
 3. **Skills Aplicables:** Qué skills gobernarán la sesión (declarando explícitamente `dev-systematic-debugging` o `dev-tdd` si corresponde). Si `& "$ActivePath/scripts/learning-queue.ps1"` muestra fichas en `Pending`, mencionarlo en una línea; no se deciden aquí.

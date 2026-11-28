@@ -129,6 +129,7 @@ function Get-AgentOpsSessionBrief {
         $out.Add('Este proyecto sigue AGENTS.md. Antes de tocar archivos o escribir código, haz el MODO ENTRADA con la skill ops-session-handoff (Paso 0 de actualización, lectura de AGENTS.md y .context/, auditoría Git y reporte de 5 puntos) y espera la confirmación explícita del usuario.')
     }
     $out.Add('Destilación silenciosa (Protocolo 4): observa cada corrección del usuario (qué falló -> corrección -> verificación) para clasificarla al cierre en su destino más ligero con session-distill.ps1 si hubo señal.')
+    if($Source -ne 'compact'){$out.Add('Lenguaje y bloqueos (R-009): en perfil llano, resume el inicio en 2-3 líneas cotidianas (dónde quedamos, cambios pendientes y qué sigue), sin hashes ni rutas internas; ante cualquier bloqueo de seguridad o verificación, explica primero qué se protegió y ofrece opciones claras.')}
     $facts=New-Object Collections.Generic.List[string]
     $dirty=Ss-Dirty $root
     if($dirty -eq 1){$facts.Add('- Hay 1 archivo sin guardar en Git.')}elseif($dirty -gt 1){$facts.Add("- Hay $dirty archivos sin guardar en Git.")}

@@ -219,6 +219,11 @@ Test 'install adds the before-compaction hook only to Claude Code, idempotently,
     $c=[IO.File]::ReadAllText($claude)|ConvertFrom-Json
     Assert (@($c.hooks.PreCompact).Count -eq 1 -and $c.hooks.PreCompact[0].hooks[0].command -eq 'otro-precompact') ($c|ConvertTo-Json -Depth 8)
 }
+Test 'SessionStart startup brief guides plain-language 2-3 line summary and actionable block translation' {
+    $p=Governed
+    $b=Get-AgentOpsSessionBrief -ProjectPath $p -StateDir (State) -Source startup
+    Assert ($b -match 'lenguaje llano' -and $b -match '2-3 l[ií]neas' -and $b -match 'bloqueo') "Missing plain-language UX guidance: $b"
+}
 Write-Host "Session start: $script:passed passed, $script:failed failed. Fixtures: $script:base"
 if(-not $script:failed){Remove-TestFixtures $script:base}
 if($script:failed){exit 1}

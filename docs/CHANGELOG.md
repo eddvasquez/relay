@@ -5,7 +5,12 @@ Todos los cambios relevantes de Agent Ops Core se documentan en este archivo.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/). Los cambios de cada skill pública se detallan en `docs/changelogs/<skill>.md`. El changelog, `VERSION` y los changelogs de skills viven en `docs/` porque las instalaciones existentes solo aceptan publicaciones dentro de su lista de rutas permitidas.
 
 ## [Unreleased]
+### Added
+- `README.md`: verificación previa de `Git` en la guía asistida y sección *Qué puedes pedir en el chat (sin comandos)* (reglas, relevo, credenciales seguras, actualización/reparación y desactivación).
+
 ### Changed
+- `ops-session-handoff` `2.15.1`: con perfil `plain`, resume el saludo de inicio (Paso 3) en 2–3 líneas cotidianas orientadas a acción, ocultando hashes, rutas internas y nombres de scripts.
+- `SessionStart.psm1`: añade pauta de saludo breve en 2–3 líneas cotidianas para perfil llano y traducción de bloqueos a causa + opciones claras (`R-009`).
 - `ops-project-migrate` `2.2.1`: al revisar cambios propios en `AGENTS.md` (`AGENTS_REVIEW_REQUIRED`), explicar en lenguaje llano qué hace cada regla antes de decidir.
 
 ## [3.26.0] - 2026-11-28

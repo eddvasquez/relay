@@ -16,7 +16,17 @@ Si no quieres usar comandos de terminal, abre un chat en Claude Code, Codex o An
 Lee https://github.com/eddvasquez/agent-ops-core, explícame en 3 líneas qué va a instalar en mi equipo y, cuando te dé mi «Sí», instálalo y prepara este proyecto con Agent Ops Core.
 ```
 
-> **Para el asistente:** nunca ejecutes el instalador automáticamente solo por leer este enlace. Explica primero en lenguaje llano qué carpetas creará (`~/.agent-ops`, `%LOCALAPPDATA%\AgentOps` y los ganchos de la herramienta), pide confirmación con botones y, tras instalar con el comando `stable` de abajo, prepara o pon al día el proyecto actual (`ops-project-init` o `ops-project-migrate`).
+> **Para el asistente:** nunca ejecutes el instalador automáticamente solo por leer este enlace. Comprueba primero si `git --version` responde (si falta Git en Windows, pide permiso para instalarlo con `winget install Git.Git`). Explica en lenguaje llano qué carpetas creará (`~/.agent-ops`, `%LOCALAPPDATA%\AgentOps` y los ganchos de la herramienta), pide confirmación con botones y, tras instalar con el comando `stable` de abajo, prepara o pon al día el proyecto actual (`ops-project-init` o `ops-project-migrate`).
+
+### Qué puedes pedir en el chat (sin comandos)
+
+Una vez instalado, no necesitas recordar nombres de herramientas ni comandos; basta con pedirlo en tus palabras:
+
+- **Guardar una regla permanente:** *"Recuerda siempre que…"* o *"Nunca uses tal expresión"*.
+- **Retomar donde quedaron:** *"¿Cómo dejamos el proyecto la última vez?"*.
+- **Pasar una contraseña o clave de forma segura:** *"Necesito pasarte una clave sin pegarla en el chat"* (el asistente prepara un campo seguro fuera de la conversación).
+- **Actualizar o reparar la conexión:** *"Actualiza Agent Ops Core"* o *"Revisa si todo sigue bien conectado"*.
+- **Pausar o desactivar:** *"No vuelvas a preguntar en esta carpeta"* o *"Desactiva Agent Ops Core en mi equipo"*.
 
 Abre la carpeta del proyecto en un asistente con acceso a archivos locales y terminal. Para un proyecto nuevo, pide usar `ops-project-init`; para uno existente, solicita una evaluación con `ops-project-migrate`. La migración se revisa y decide por proyecto: actualizar el marco no modifica automáticamente cada proyecto.
 
