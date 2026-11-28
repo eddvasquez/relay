@@ -1,61 +1,70 @@
 #!/usr/bin/env bash
-# install.sh - Instalador Universal de Agent Ops Core (macOS / Linux)
-set -e
+# install.sh - Instalador de Relay (macOS / Linux) sobre canal verificado stable
+set -euo pipefail
 
 REPO_URL="${REPO_URL:-https://github.com/eddvasquez/relay.git}"
-TARGET_DIR="$HOME/.agent-ops"
+BRANCH="${RELAY_BRANCH:-stable}"
+TARGET_DIR="${RELAY_TARGET_DIR:-$HOME/.agent-ops}"
+HUB_DIR="${RELAY_HUB_DIR:-$HOME/.agent-ops-hub}"
+STATE_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/AgentOps"
 
 echo "=========================================================="
-echo "  Agent Ops Core - Instalador de Gobernanza para IA (Unix)"
+echo "  Relay - Instalador de Memoria y Reglas para IA (Unix)"
 echo "=========================================================="
 
-# 1. Clonar o Actualizar el Repositorio Central
+# 1. Clonar o actualizar el repositorio publico desde stable (nunca borrar carpetas ajenas)
 if [ -d "$TARGET_DIR/.git" ]; then
-    echo "[*] Repositorio detectado en $TARGET_DIR. Actualizando..."
-    cd "$TARGET_DIR"
-    git pull --ff-only
+    echo "[*] Repositorio detectado en $TARGET_DIR. Actualizando desde $BRANCH..."
+    git -C "$TARGET_DIR" fetch origin "$BRANCH" --quiet
+    git -C "$TARGET_DIR" checkout -q "$BRANCH" 2>/dev/null || git -C "$TARGET_DIR" checkout -q -b "$BRANCH" "origin/$BRANCH"
+    git -C "$TARGET_DIR" merge --ff-only "origin/$BRANCH"
+elif [ -e "$TARGET_DIR" ] && [ -n "$(ls -A "$TARGET_DIR" 2>/dev/null || true)" ]; then
+    echo "[!] Error: $TARGET_DIR ya existe y no es un repositorio Git de Relay. No se modifica ni borra nada."
+    exit 1
 else
-    echo "[*] Clonando Agent Ops Core en $TARGET_DIR..."
-    rm -rf "$TARGET_DIR"
-    git clone "$REPO_URL" "$TARGET_DIR"
+    echo "[*] Clonando Relay ($BRANCH) en $TARGET_DIR..."
+    mkdir -p "$(dirname "$TARGET_DIR")"
+    git clone --branch "$BRANCH" --single-branch "$REPO_URL" "$TARGET_DIR"
 fi
 
-# 2. Registrar Timestamp Inicial
+mkdir -p "$HUB_DIR" "$STATE_DIR"
 date -u +"%Y-%m-%dT%H:%M:%SZ" > "$TARGET_DIR/.last_update_check"
 
-# 3. Detectar Estado de Respaldo Cloud (Google Drive / iCloud en macOS)
-echo "[*] Verificando presencia de almacenamiento respaldado en la nube..."
+# 2. Detectar respaldo en la nube (Google Drive / iCloud / carpeta local)
+echo "[*] Verificando almacenamiento respaldado..."
 GDRIVE_FOUND=0
-
-# Rutas estándar de Google Drive en macOS y Linux
 if [ -d "$HOME/Library/CloudStorage" ]; then
     for d in "$HOME/Library/CloudStorage"/GoogleDrive-*; do
         if [ -d "$d" ]; then
-            echo "  [+] Respaldo Google Drive detectado en macOS: $d"
+            echo "  [+] Google Drive detectado en macOS: $d"
             GDRIVE_FOUND=1
             break
         fi
     done
 fi
-
 if [ -d "$HOME/Google Drive" ] || [ -d "$HOME/Documents/ChatGPT" ]; then
-    echo "  [+] Directorio respaldado detectado en: $HOME/Documents/ChatGPT"
+    echo "  [+] Directorio respaldado detectado."
     GDRIVE_FOUND=1
 fi
-
 if [ "$GDRIVE_FOUND" -eq 0 ]; then
-    echo "  [!] ATENCION: No se detecto ruta activa de Google Drive."
-    echo "      Se recomienda ejecutar proyectos dentro de una carpeta sincronizada o conectar repositorios remotos Git."
+    echo "  [!] Nota: no se detecto Google Drive; guarda tus proyectos en carpetas sincronizadas o con respaldo Git."
 fi
 
-# 4. Replicar Skills a los Arneses Locales (~/.gemini, ~/.claude, ~/.agents)
-echo "[*] Desplegando skills a los arneses de IA..."
+# 3. Integracion completa con PowerShell 7 (pwsh) si esta disponible, o respaldo seguro en bash
+if command -v pwsh >/dev/null 2>&1 && [ -f "$TARGET_DIR/scripts/UpdateCoordinator.psm1" ]; then
+    echo "[*] PowerShell 7 detectado: inicializando estado verificado en $STATE_DIR..."
+    pwsh -NoProfile -Command "
+        Import-Module '$TARGET_DIR/scripts/UpdateCoordinator.psm1' -Force
+        Initialize-AgentOpsUpdate -InstallRoot '$TARGET_DIR' -RepoUrl '$REPO_URL' -StateDir '$STATE_DIR' -HubDir '$HUB_DIR' -WatcherEnabled:\$false | Out-Null
+    " && echo "  [+] Estado gestionado listo en $STATE_DIR." || echo "  [!] Aviso: no se pudo inicializar con pwsh; continua en modo bash."
+fi
+
+# 4. Replicar skills del marco hacia los arneses sin sobrescribir skills personales del hub
 TARGETS=(
     "$HOME/.gemini/config/skills"
     "$HOME/.claude/skills"
     "$HOME/.agents/skills"
 )
-
 for target in "${TARGETS[@]}"; do
     mkdir -p "$target"
     if [ -d "$TARGET_DIR/skills" ]; then
@@ -66,20 +75,13 @@ for target in "${TARGETS[@]}"; do
                 cp -R "$skill_dir/"* "$target/$skill_name/" 2>/dev/null || true
             fi
         done
-        echo "  [+] Skills instaladas en: $target"
+        echo "  [+] Skills de Relay desplegadas en: $target"
     fi
 done
 
 chmod +x "$TARGET_DIR/update.sh" 2>/dev/null || true
 
-# 5. Tarea Diaria Opcional (Cron)
-if command -v crontab >/dev/null 2>&1; then
-    CRON_CMD="0 9 * * * \"$TARGET_DIR/update.sh\" >/dev/null 2>&1"
-    (crontab -l 2>/dev/null | grep -Fv "$TARGET_DIR/update.sh" ; echo "$CRON_CMD") | crontab - 2>/dev/null || true
-    echo "  [+] Tarea diaria registrada en crontab (9:00 AM)."
-fi
-
 echo "=========================================================="
-echo "  ¡Instalacion completada con exito!                      "
-echo "  Skills operativas disponibles en todos tus arneses de IA."
+echo "  Instalacion de Relay completada (rama: $BRANCH)."
+echo "  Hub personal separado en: $HUB_DIR"
 echo "=========================================================="

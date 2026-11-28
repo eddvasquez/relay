@@ -5,6 +5,11 @@ Todos los cambios relevantes de Agent Ops Core se documentan en este archivo.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/). Los cambios de cada skill pública se detallan en `docs/changelogs/<skill>.md`. El changelog, `VERSION` y los changelogs de skills viven en `docs/` porque las instalaciones existentes solo aceptan publicaciones dentro de su lista de rutas permitidas.
 
 ## [Unreleased]
+### Added
+- `tests/unix-parity.tests.ps1` (y registro en CI `governance`): verifica paridad de `install.sh` y `update.sh` (marca **Relay**, rama `stable`, protección contra `rm -rf`, hub separado `~/.agent-ops-hub`, estado XDG con `pwsh` y sintaxis `bash -n`).
+
+### Changed
+- `install.sh` y `update.sh`: actualizados a **Relay** sobre canal verificado `stable` (`eddvasquez/relay.git`), sin borrado destructivo de carpetas existentes, con hub separado y soporte para `pwsh` + `$XDG_DATA_HOME/AgentOps`.
 
 ## [3.28.1] - 2026-11-28
 ### Changed
