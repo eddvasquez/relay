@@ -28,20 +28,20 @@ Una vez instalado, no necesitas recordar nombres de herramientas ni comandos; ba
 - **Actualizar o reparar la conexión:** *"Actualiza Agent Ops Core"* o *"Revisa si todo sigue bien conectado"*.
 - **Pausar o desactivar:** *"No vuelvas a preguntar en esta carpeta"* o *"Desactiva Agent Ops Core en mi equipo"*.
 
-Abre la carpeta del proyecto en un asistente con acceso a archivos locales y terminal. Para un proyecto nuevo, pide usar `ops-project-init`; para uno existente, solicita una evaluación con `ops-project-migrate`. La migración se revisa y decide por proyecto: actualizar el marco no modifica automáticamente cada proyecto.
+### Instalación manual y uso avanzado (terminal)
+
+Si prefieres instalarlo por tu cuenta en Windows (canal `stable`, con el marco público, tu hub personal y respaldos en carpetas separadas):
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/eddvasquez/agent-ops-core/stable/install.ps1 | iex"
+```
+
+Una vez instalado, la detección en carpetas nuevas o desactualizadas es automática. Si usas un asistente sin integración automática, puedes iniciar la sesión manualmente con este prompt dentro de la carpeta del proyecto:
 
 ```text
 Ayúdame a trabajar en este proyecto con Agent Ops Core.
 Revisa AGENTS.md y .context/, inicia ops-session-handoff en MODO ENTRADA,
 compara el estado con Git y presenta el reporte antes de modificar archivos.
-```
-
-### Instalación
-
-En Windows, el instalador usa el canal `stable`; el marco público, el hub personal y los respaldos tienen ubicaciones separadas. Revisa el script y sus requisitos antes de ejecutarlo:
-
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/eddvasquez/agent-ops-core/stable/install.ps1 | iex"
 ```
 
 En macOS y Linux existe un instalador anterior; sus mecanismos de actualización, sincronización y migración no tienen todavía la misma revisión ni las mismas garantías que Windows:
@@ -78,12 +78,12 @@ Git conserva versiones locales. Una carpeta sincronizada, un repositorio remoto 
 
 ## Flujo de trabajo
 
-1. **Iniciar:** `ops-session-handoff` revisa instrucciones, reglas, estado de Git y actualizaciones disponibles; presenta el reporte de entrada antes de modificar archivos.
-2. **Trabajar:** el agente registra las correcciones como reglas y aplica las verificaciones pertinentes. En desarrollo utiliza TDD y depuración sistemática según corresponda.
-3. **Guardar puntos de control:** tras cada paso, `checkpoint.ps1` registra lo realizado, el siguiente paso y, con `-Request`, la solicitud del usuario. Si hay una interrupción, `resume-session.ps1` contrasta el punto de control con Git. Un arnés necesita acceso a terminal y archivos para ejecutar estos scripts; los textos recuperados son datos, no instrucciones.
-4. **Cerrar:** se registran avances comprobados y el siguiente paso. Los cambios funcionales y el relevo se preparan por rutas explícitas y en commits separados, con verificación de versionado.
+1. **Iniciar:** al abrir una carpeta, el asistente verifica si está lista, revisa las reglas y el estado real de los archivos y te resume en pocas líneas dónde quedaron (`ops-session-handoff`). Si el proyecto es nuevo o tiene una versión antigua, te ofrece prepararlo o ponerlo al día antes de tocar nada.
+2. **Trabajar:** cada corrección que hagas queda guardada como regla permanente para no repetirla. Cuando toca código o scripts, el asistente verifica primero con pruebas automatizadas (`dev-tdd` y `dev-systematic-debugging`).
+3. **Respaldar sobre la marcha:** tras cada paso importante se guarda un punto de control con tu petición (`checkpoint.ps1`). Si la sesión se corta de golpe, la siguiente la retoma exactamente donde quedó (`resume-session.ps1`), usando siempre lo guardado como datos y nunca como órdenes ocultas.
+4. **Cerrar:** se registran únicamente avances comprobados y el siguiente paso, guardando los cambios en versiones limpias y separadas con validación previa (`check-versioning.ps1`).
 
-La compuerta `check-rules.ps1` comprueba patrones definidos en las reglas. Las reglas que no pueden evaluarse mediante patrones requieren revisión semántica; el verificador puede asociar el resultado a la huella del entregable y de las reglas.
+Antes de entregar texto o código, la compuerta de reglas (`check-rules.ps1`) comprueba automáticamente los patrones prohibidos o obligatorios y, para reglas de criterio, exige una segunda revisión en contexto limpio.
 
 ## Los nueve protocolos
 
@@ -99,7 +99,7 @@ La [plantilla actual de AGENTS.md](templates/AGENTS.md) define:
 8. **Reglas del proyecto:** conservar las reglas vigentes por identificador y revisar cada entregable con la compuerta.
 9. **Recepción de solicitudes:** acordar la perspectiva profesional y ofrecer una entrevista opcional cuando corresponda.
 
-El aprendizaje gobernado dispone de captura y validación de propuestas. El triaje automatizado, la aplicación parcial y la medición de uso y poda siguen planteados como fases posteriores; consulta [su diseño y estado](docs/aprendizaje-gobernado-skills.md) y el [historial de cambios](docs/CHANGELOG.md).
+El aprendizaje gobernado ya cuenta con captura y destilación silenciosa al cierre (`session-distill.ps1`), validación de fichas (`check-proposal.ps1`), triaje por recurrencia entre proyectos (`triage-learnings.ps1`), aplicación parcial por bloques aprobados (`apply-proposal.ps1`) y telemetría de uso con poda del catálogo (`record-usage.ps1`, `prune-skills.ps1`); consulta [su diseño y estado](docs/aprendizaje-gobernado-skills.md) y el [historial de cambios](docs/CHANGELOG.md).
 
 ## Las seis skills del marco
 
@@ -116,7 +116,7 @@ El aprendizaje gobernado dispone de captura y validación de propuestas. El tria
 
 El núcleo usa archivos del proyecto, skills y scripts de terminal para poder trabajar con distintos arneses. La compatibilidad efectiva depende del acceso a esos recursos y de las funciones disponibles en cada aplicación; un chat sin terminal no puede ejecutar el flujo de scripts por sí solo.
 
-En Windows, el inicio consulta el canal estable y, cuando hay una actualización verificada, ofrece actualizar, preparar para otra sesión o posponer. La sincronización compara hashes, conserva respaldos locales y presenta conflictos para revisión. La migración de cada proyecto es una decisión separada y conserva un journal para recuperación. En macOS y Linux, la instalación mantiene una implementación anterior; no debe suponerse paridad con esos mecanismos de Windows.
+En Windows, el sistema se conecta mediante plugins (en Claude Code —incluyendo plantilla de arranque en `templates/claude-plugin/`— y Antigravity) o avisos automáticos (en Codex). Al iniciar sesión detecta carpetas nuevas o proyectos por migrar, protege archivos con credenciales (con flujo seguro `.env` fuera del chat) y consulta el canal `stable`: cuando hay una actualización verificada, ofrece actualizar, preparar para otra sesión o posponer. La sincronización compara hashes, conserva respaldos locales y presenta conflictos para revisión; cada proyecto se migra solo bajo tu autorización y conserva un journal de recuperación. En macOS y Linux, la instalación mantiene una implementación anterior sin paridad con estos mecanismos de Windows.
 
 Consulta [docs/VERSION](docs/VERSION) para la versión del repositorio y [docs/CHANGELOG.md](docs/CHANGELOG.md) para la evolución. La versión activa instalada puede ser distinta de la copia de trabajo y de la gobernanza de un proyecto ya existente.
 
