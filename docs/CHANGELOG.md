@@ -5,6 +5,8 @@ Todos los cambios relevantes de Agent Ops Core se documentan en este archivo.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/). Los cambios de cada skill pública se detallan en `docs/changelogs/<skill>.md`. El changelog, `VERSION` y los changelogs de skills viven en `docs/` porque las instalaciones existentes solo aceptan publicaciones dentro de su lista de rutas permitidas.
 
 ## [Unreleased]
+
+## [3.29.0] - 2026-11-28
 ### Added
 - `scripts/UpdateState.psm1` y `scripts/SkillCatalog.psm1`: módulos extraídos de `UpdateCoordinator.psm1` y `LearningProposals.psm1` manteniendo 100 % sus funciones públicas exportadas (todos los `.psm1` bajo 550 líneas).
 - `tests/unix-parity.tests.ps1` (y registro en CI `governance`): verifica paridad de `install.sh` y `update.sh` (marca **Relay**, rama `stable`, protección contra `rm -rf`, hub separado `~/.agent-ops-hub`, estado XDG con `pwsh` y sintaxis `bash -n`).
