@@ -115,12 +115,12 @@ function Get-AgentOpsSessionBrief {
     $root=Ss-Root $ProjectPath
     if(-not (Ss-Governed $root)){
         if($Source -ne 'compact' -and (Ss-CanOfferInit $root $StateDir)){
-            return "Agent Ops Core · esta carpeta ($root) aún no usa Agent Ops Core. Si el usuario quiere empezar a usarlo aquí, explícale en lenguaje llano que puedes preparar la memoria del proyecto (ops-project-init) o recordar no volver a preguntar en esta carpeta con integrations.ps1 -Action DeferProjectInit -ProjectPath `"$root`"."
+            return "Relay · esta carpeta ($root) aún no usa Relay. Si el usuario quiere empezar a usarlo aquí, explícale en lenguaje llano que puedes preparar la memoria del proyecto (ops-project-init) o recordar no volver a preguntar en esta carpeta con integrations.ps1 -Action DeferProjectInit -ProjectPath `"$root`"."
         }
         return ''
     }
     $out=New-Object Collections.Generic.List[string]
-    $out.Add("Agent Ops Core · inicio de sesión ($Source) en $root.")
+    $out.Add("Relay · inicio de sesión ($Source) en $root.")
     if($Source -eq 'compact'){
         $out.Add('La conversación se acaba de compactar: no repitas el MODO ENTRADA; retoma el paso en curso y relee .context/reglas_proyecto.md antes del siguiente entregable (Protocolo 8). Reglas activas, literales:')
     }elseif($Source -eq 'resume'){
@@ -167,7 +167,7 @@ function Get-AgentOpsCompactInstructions {
     $root=Ss-Root $ProjectPath
     if(-not (Ss-Governed $root)){return ''}
     $out=New-Object Collections.Generic.List[string]
-    $out.Add('Instrucciones de Agent Ops Core para este resumen. Conserva, con las palabras exactas del usuario cuando las haya:')
+    $out.Add('Instrucciones de Relay para este resumen. Conserva, con las palabras exactas del usuario cuando las haya:')
     $out.Add('1. Cada petición, corrección o rechazo del usuario en esta sesión, citado literalmente.')
     $out.Add('2. Las reglas registradas o enmendadas (R-NNN) con su texto literal.')
     $out.Add('3. El plan en curso: pasos hechos, paso actual y siguiente paso exacto.')
@@ -232,7 +232,7 @@ function Install-AgentOpsSessionStart {
             if(@($list).Count){$c['hooks'][$event]=@($list)}elseif($c['hooks'].Contains($event)){$c['hooks'].Remove($event)}
             return $c}
         $claude=[ordered]@{matcher=$matcher;hooks=@([ordered]@{type='command';command='powershell.exe';args=@('-NoProfile','-ExecutionPolicy','Bypass','-File',$launcher,'-Hook','session-start','-Harness','claude');timeout=20})}
-        $codex=[ordered]@{matcher=$matcher;hooks=@([ordered]@{type='command';command="pwsh -NoProfile -File `"$($launcher -replace '\\','/')`" -Hook session-start -Harness codex";commandWindows=(& $win 'codex');timeout=20;statusMessage='Agent Ops: preparando el inicio de sesión';additionalContextLimit=2500})}
+        $codex=[ordered]@{matcher=$matcher;hooks=@([ordered]@{type='command';command="pwsh -NoProfile -File `"$($launcher -replace '\\','/')`" -Hook session-start -Harness codex";commandWindows=(& $win 'codex');timeout=20;statusMessage='Relay: preparando el inicio de sesión';additionalContextLimit=2500})}
         # Claude Code only: before a compaction its stdout becomes instructions for the summary (Codex ignores it).
         $compact=[ordered]@{matcher='manual|auto';hooks=@([ordered]@{type='command';command='powershell.exe';args=@('-NoProfile','-ExecutionPolicy','Bypass','-File',$launcher,'-Hook','pre-compact','-Harness','claude');timeout=20})}
         $isClaudePluginOn={param($c) ($c.Contains('enabledPlugins') -and $c['enabledPlugins'] -is [System.Collections.IDictionary] -and $c['enabledPlugins'].Contains('agent-ops-core@agent-ops') -and [bool]$c['enabledPlugins']['agent-ops-core@agent-ops'])}

@@ -10,7 +10,7 @@ if([IO.File]::Exists($installed)){
     exit $LASTEXITCODE
 }
 if($Hook -eq 'session-start'){
-    $msg='Agent Ops Core (plugin): el entorno verificado aun no esta instalado en este equipo. Explica al usuario en 3 lineas sencillas que se instalara en ~/.agent-ops y %LOCALAPPDATA%\AgentOps, y pide su confirmacion con botones para ejecutar: powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/eddvasquez/agent-ops-core/stable/install.ps1 | iex". Nunca lo ejecutes sin su visto bueno.'
+    $msg='Relay (plugin): el entorno verificado aun no esta instalado en este equipo. Explica al usuario en 3 lineas sencillas que se instalara en ~/.agent-ops y %LOCALAPPDATA%\AgentOps, y pide su confirmacion con botones para ejecutar: powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/eddvasquez/agent-ops-core/stable/install.ps1 | iex". Nunca lo ejecutes sin su visto bueno.'
     $out=if($Harness -eq 'antigravity'){
         ([ordered]@{injectSteps=@([ordered]@{systemMessage=[ordered]@{systemMessage=$msg;metadata=[ordered]@{source='agent-ops-core'}}})}|ConvertTo-Json -Depth 6 -Compress)
     }else{

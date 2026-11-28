@@ -1,8 +1,8 @@
-# Agent Ops Core
+# Relay
 
-### Memoria y gobernanza para trabajar con asistentes de inteligencia artificial
+### Memoria, reglas y relevo para tus asistentes de IA *(antes Agent Ops Core)*
 
-Agent Ops Core organiza la memoria, las reglas y el relevo de tus proyectos en archivos locales. Te ayuda a continuar el trabajo con distintas herramientas de IA, registrar decisiones y verificar entregables con evidencia. El cumplimiento depende de las capacidades de cada herramienta y de la supervisión del usuario.
+Relay organiza la memoria, las reglas y el relevo de tus proyectos en archivos locales. Te ayuda a continuar el trabajo con distintas herramientas de IA, registrar decisiones y verificar entregables con evidencia. El cumplimiento depende de las capacidades de cada herramienta y de la supervisión del usuario.
 
 [Empezar](#empezar) · [Estructura](#estructura-de-un-proyecto) · [Flujo de trabajo](#flujo-de-trabajo) · [Protocolos](#los-nueve-protocolos) · [Skills](#las-seis-skills-del-marco) · [Compatibilidad](#compatibilidad-y-actualizaciones) · [Licencia](#licencia-y-aviso-legal-de-independencia)
 
@@ -13,7 +13,7 @@ Agent Ops Core organiza la memoria, las reglas y el relevo de tus proyectos en a
 Si no quieres usar comandos de terminal, abre un chat en Claude Code, Codex o Antigravity dentro de tu proyecto y escribe esto junto al enlace del repositorio:
 
 ```text
-Lee https://github.com/eddvasquez/agent-ops-core, explícame en 3 líneas qué va a instalar en mi equipo y, cuando te dé mi «Sí», instálalo y prepara este proyecto con Agent Ops Core.
+Lee https://github.com/eddvasquez/agent-ops-core, explícame en 3 líneas qué va a instalar en mi equipo y, cuando te dé mi «Sí», instálalo y prepara este proyecto con Relay.
 ```
 
 > **Para el asistente:** nunca ejecutes el instalador automáticamente solo por leer este enlace. Comprueba primero si `git --version` responde (si falta Git en Windows, pide permiso para instalarlo con `winget install Git.Git`). Explica en lenguaje llano qué carpetas creará (`~/.agent-ops`, `%LOCALAPPDATA%\AgentOps` y los ganchos de la herramienta), pide confirmación con botones y, tras instalar con el comando `stable` de abajo, prepara o pon al día el proyecto actual (`ops-project-init` o `ops-project-migrate`).
@@ -25,8 +25,8 @@ Una vez instalado, no necesitas recordar nombres de herramientas ni comandos; ba
 - **Guardar una regla permanente:** *"Recuerda siempre que…"* o *"Nunca uses tal expresión"*.
 - **Retomar donde quedaron:** *"¿Cómo dejamos el proyecto la última vez?"*.
 - **Pasar una contraseña o clave de forma segura:** *"Necesito pasarte una clave sin pegarla en el chat"* (el asistente prepara un campo seguro fuera de la conversación).
-- **Actualizar o reparar la conexión:** *"Actualiza Agent Ops Core"* o *"Revisa si todo sigue bien conectado"*.
-- **Pausar o desactivar:** *"No vuelvas a preguntar en esta carpeta"* o *"Desactiva Agent Ops Core en mi equipo"*.
+- **Actualizar o reparar la conexión:** *"Actualiza Relay"* o *"Revisa si todo sigue bien conectado"*.
+- **Pausar o desactivar:** *"No vuelvas a preguntar en esta carpeta"* o *"Desactiva Relay en mi equipo"*.
 
 ### Instalación manual y uso avanzado (terminal)
 
@@ -39,7 +39,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.gith
 Una vez instalado, la detección en carpetas nuevas o desactualizadas es automática. Si usas un asistente sin integración automática, puedes iniciar la sesión manualmente con este prompt dentro de la carpeta del proyecto:
 
 ```text
-Ayúdame a trabajar en este proyecto con Agent Ops Core.
+Ayúdame a trabajar en este proyecto con Relay.
 Revisa AGENTS.md y .context/, inicia ops-session-handoff en MODO ENTRADA,
 compara el estado con Git y presenta el reporte antes de modificar archivos.
 ```
@@ -154,13 +154,13 @@ Este proyecto está distribuido bajo la Licencia [Apache 2.0](LICENSE).
 
 **Autor:** Edd Vásquez. Todos los derechos reservados.  
 **Licencia:** Distribuido bajo la Licencia [Apache 2.0](LICENSE).  
-**Descargo de Marcas Registradas (Trademark Disclaimer):** Claude es una marca registrada de Anthropic PBC. ChatGPT es una marca registrada de OpenAI LLC. Gemini y Google Drive son marcas registradas de Google LLC. Cursor es una marca registrada de Anysphere Inc. Git es una marca registrada de Software Freedom Conservancy. Agent Ops Core es un marco de gobernanza independiente de código abierto y no está afiliado, respaldado, patrocinado ni certificado por Anthropic, OpenAI, Google, Anysphere, Microsoft ni ninguna de sus respectivas filiales. Todas las marcas registradas y nombres comerciales pertenecen a sus respectivos titulares.
+**Descargo de Marcas Registradas (Trademark Disclaimer):** Claude es una marca registrada de Anthropic PBC. ChatGPT es una marca registrada de OpenAI LLC. Gemini y Google Drive son marcas registradas de Google LLC. Cursor es una marca registrada de Anysphere Inc. Git es una marca registrada de Software Freedom Conservancy. Relay (antes Agent Ops Core) es un marco de gobernanza independiente de código abierto y no está afiliado, respaldado, patrocinado ni certificado por Anthropic, OpenAI, Google, Anysphere, Microsoft ni ninguna de sus respectivas filiales. Todas las marcas registradas y nombres comerciales pertenecen a sus respectivos titulares.
 
 <details>
 <summary><strong>English Version: Author, License & Trademark Notice</strong></summary>
 
 **Author:** Edd Vásquez. All rights reserved.  
 **License:** Distributed under [Apache License 2.0](LICENSE).  
-**Trademark Disclaimer:** Claude is a registered trademark of Anthropic PBC. ChatGPT is a registered trademark of OpenAI LLC. Gemini and Google Drive are registered trademarks of Google LLC. Cursor is a registered trademark of Anysphere Inc. Git is a registered trademark of the Software Freedom Conservancy. Agent Ops Core is an independent open-source project and is not affiliated with, endorsed by, sponsored by, or certified by Anthropic, OpenAI, Google, Anysphere, Microsoft, or any of their affiliates. All trademarks and registered trademarks are the property of their respective owners.
+**Trademark Disclaimer:** Claude is a registered trademark of Anthropic PBC. ChatGPT is a registered trademark of OpenAI LLC. Gemini and Google Drive are registered trademarks of Google LLC. Cursor is a registered trademark of Anysphere Inc. Git is a registered trademark of the Software Freedom Conservancy. Relay (formerly Agent Ops Core) is an independent open-source project and is not affiliated with, endorsed by, sponsored by, or certified by Anthropic, OpenAI, Google, Anysphere, Microsoft, or any of their affiliates. All trademarks and registered trademarks are the property of their respective owners.
 
 </details>

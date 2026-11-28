@@ -183,7 +183,7 @@ Test 'in an ungoverned project folder with an active installation, SessionStart 
     $st=NewDir 'st';$proj=NewDir 'nuevo-proyecto'
     [IO.File]::WriteAllText((Join-Path $st 'update-state.json'),'{"Active":{"Sha":"abc"}}',$utf8)
     $b=Get-AgentOpsSessionBrief -ProjectPath $proj -StateDir $st -Source startup
-    Assert ($b -match 'no usa Agent Ops Core' -and $b -match 'DeferProjectInit') "Missing setup offer: $b"
+    Assert ($b -match 'no usa Relay' -and $b -match 'DeferProjectInit') "Missing setup offer: $b"
     Assert (-not (Get-AgentOpsSessionBrief -ProjectPath $proj -StateDir $st -Source compact)) 'Must not offer setup on compact'
     Import-Module (Join-Path $source 'scripts/Integrations.psm1') -Force
     Set-AgentOpsProjectInitDefer -StateDir $st -ProjectPath $proj|Out-Null
@@ -200,7 +200,7 @@ Test 'when a governed project has an outdated AGENTS.md, SessionStart notices mi
 Test 'the before-compaction adapter answers plain text with accents, never blocks, and fails open' {
     $p=Governed
     $r=PreCompact (@{hook_event_name='PreCompact';session_id='s';cwd=$p;trigger='auto';custom_instructions=$null}|ConvertTo-Json -Compress)
-    Assert ($r.Exit -eq 0 -and $r.Out -match '^Instrucciones de Agent Ops Core' -and $r.Out -match 'petición' -and $r.Out -notmatch '"decision"') "Output: $($r.Out)"
+    Assert ($r.Exit -eq 0 -and $r.Out -match '^Instrucciones de Relay' -and $r.Out -match 'petición' -and $r.Out -notmatch '"decision"') "Output: $($r.Out)"
     $r=PreCompact '{roto'
     Assert ($r.Exit -eq 0 -and -not $r.Out) "Did not fail open: $($r.Out)"
 }
