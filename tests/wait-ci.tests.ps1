@@ -71,8 +71,8 @@ Test 'repository and commit are validated before any call' {
     }
 }
 Test 'the GitHub repository is read from the origin remote' {
-    foreach($u in 'https://github.com/eddvasquez/agent-ops-core.git','https://github.com/eddvasquez/agent-ops-core','git@github.com:eddvasquez/agent-ops-core.git'){
-        Assert ((ConvertTo-AgentOpsGitHubRepository $u) -eq 'eddvasquez/agent-ops-core') "Not parsed: $u"
+    foreach($u in 'https://github.com/eddvasquez/relay.git','https://github.com/eddvasquez/relay','git@github.com:eddvasquez/relay.git'){
+        Assert ((ConvertTo-AgentOpsGitHubRepository $u) -eq 'eddvasquez/relay') "Not parsed: $u"
     }
     Assert (-not (ConvertTo-AgentOpsGitHubRepository 'https://gitlab.com/a/b.git')) 'Non-GitHub remote accepted'
     Assert (-not (ConvertTo-AgentOpsGitHubRepository 'https://user:token@github.com/a/b.git')) 'Remote with credentials accepted'

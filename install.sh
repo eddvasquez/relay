@@ -2,7 +2,7 @@
 # install.sh - Instalador Universal de Agent Ops Core (macOS / Linux)
 set -e
 
-REPO_URL="${REPO_URL:-https://github.com/eddvasquez/agent-ops-core.git}"
+REPO_URL="${REPO_URL:-https://github.com/eddvasquez/relay.git}"
 TARGET_DIR="$HOME/.agent-ops"
 
 echo "=========================================================="

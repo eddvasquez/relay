@@ -13,7 +13,7 @@ Relay organiza la memoria, las reglas y el relevo de tus proyectos en archivos l
 Si no quieres usar comandos de terminal, abre un chat en Claude Code, Codex o Antigravity dentro de tu proyecto y escribe esto junto al enlace del repositorio:
 
 ```text
-Lee https://github.com/eddvasquez/agent-ops-core, explícame en 3 líneas qué va a instalar en mi equipo y, cuando te dé mi «Sí», instálalo y prepara este proyecto con Relay.
+Lee https://github.com/eddvasquez/relay, explícame en 3 líneas qué va a instalar en mi equipo y, cuando te dé mi «Sí», instálalo y prepara este proyecto con Relay.
 ```
 
 > **Para el asistente:** nunca ejecutes el instalador automáticamente solo por leer este enlace. Comprueba primero si `git --version` responde (si falta Git en Windows, pide permiso para instalarlo con `winget install Git.Git`). Explica en lenguaje llano qué carpetas creará (`~/.agent-ops`, `%LOCALAPPDATA%\AgentOps` y los ganchos de la herramienta), pide confirmación con botones y, tras instalar con el comando `stable` de abajo, prepara o pon al día el proyecto actual (`ops-project-init` o `ops-project-migrate`).
@@ -33,7 +33,7 @@ Una vez instalado, no necesitas recordar nombres de herramientas ni comandos; ba
 Si prefieres instalarlo por tu cuenta en Windows (canal `stable`, con el marco público, tu hub personal y respaldos en carpetas separadas):
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/eddvasquez/agent-ops-core/stable/install.ps1 | iex"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/eddvasquez/relay/stable/install.ps1 | iex"
 ```
 
 Una vez instalado, la detección en carpetas nuevas o desactualizadas es automática. Si usas un asistente sin integración automática, puedes iniciar la sesión manualmente con este prompt dentro de la carpeta del proyecto:
@@ -47,7 +47,7 @@ compara el estado con Git y presenta el reporte antes de modificar archivos.
 En macOS y Linux existe un instalador anterior; sus mecanismos de actualización, sincronización y migración no tienen todavía la misma revisión ni las mismas garantías que Windows:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/eddvasquez/agent-ops-core/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/eddvasquez/relay/main/install.sh | bash
 ```
 
 Las instrucciones detalladas están en [actualizaciones de Windows](docs/session-updates-windows.md), [sincronización de skills](docs/skills-sync-windows.md) y [migración de proyectos en Windows](docs/project-migration-windows.md).

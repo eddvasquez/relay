@@ -2,7 +2,7 @@
 # Supports the documented irm | iex entry point (no local files needed first).
 [CmdletBinding(SupportsShouldProcess=$true)]
 param(
-    [string]$RepoUrl='https://github.com/eddvasquez/agent-ops-core.git',
+    [string]$RepoUrl='https://github.com/eddvasquez/relay.git',
     [string]$TargetDir=(Join-Path $env:USERPROFILE '.agent-ops'),
     [string]$HubDir=(Join-Path $env:USERPROFILE '.agent-ops-hub'),
     [string[]]$Targets=@((Join-Path $env:USERPROFILE '.gemini/config/skills'),(Join-Path $env:USERPROFILE '.claude/skills'),(Join-Path $env:USERPROFILE '.agents/skills')),

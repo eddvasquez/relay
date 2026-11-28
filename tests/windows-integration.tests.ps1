@@ -19,7 +19,7 @@ function Seed($p){[IO.Directory]::CreateDirectory((Join-Path $p.HubDir 'demo'))|
 Test 'downloaded installer via IEX reaches URL validation without a null cmdlet' {
     # Invalid source stops before Git, task registration or profile writes.
     $sourcePath=(Join-Path $repo 'install.ps1').Replace("'","''")
-    $body="Invoke-Expression ([IO.File]::ReadAllText('$sourcePath').Replace('https://github.com/eddvasquez/agent-ops-core.git','invalid-fixture'))"
+    $body="Invoke-Expression ([IO.File]::ReadAllText('$sourcePath').Replace('https://github.com/eddvasquez/relay.git','invalid-fixture'))"
     $encoded=[Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($body))
     $output=& (Get-Process -Id $PID).Path -NoProfile -EncodedCommand $encoded 2>&1|Out-String
     Assert ($LASTEXITCODE -eq 1 -and $output -match 'Managed installs require HTTPS' -and $output -notmatch 'NULL') ('IEX entry failed before URL validation: '+$output)
@@ -104,7 +104,7 @@ Test 'task lifecycle uses hidden logon action and refuses an unrelated task (moc
         Assert $global:AocFakeTask.Trigger.AtLogOn 'Not a logon task'
         Assert ([timespan]$global:AocFakeTask.Settings.ExecutionTimeLimit -eq [timespan]::Zero) 'Watcher expires after default task limit'
         Import-Module (Join-Path $repo 'scripts/UpdateCoordinator.psm1') -Force
-        Initialize-AgentOpsUpdate -InstallRoot $repo -RepoUrl 'https://github.com/eddvasquez/agent-ops-core' -StateDir $p.StateDir -HubDir $p.HubDir -Targets $p.Targets -WatcherEnabled $false -LocalDevelopment|Out-Null
+        Initialize-AgentOpsUpdate -InstallRoot $repo -RepoUrl 'https://github.com/eddvasquez/relay' -StateDir $p.StateDir -HubDir $p.HubDir -Targets $p.Targets -WatcherEnabled $false -LocalDevelopment|Out-Null
         # No explicit FrameworkDir: the task manager must resolve the registered
         # runtime without losing its own helper commands during module reload.
         & $task -StateDir $p.StateDir -Action Enable
