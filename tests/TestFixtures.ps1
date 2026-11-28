@@ -1,21 +1,41 @@
 # Shared by the test suites (dot-sourced). Deletes a suite's fixtures folder once the suite has passed.
 # Safety: only an aoc-* folder directly under %TEMP% is ever removed; anything else is left untouched.
-function Remove-TestFixtures([string]$Path){
-    if(-not $Path){return}
-    $temp=[IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\')
-    $full=[IO.Path]::GetFullPath($Path).TrimEnd('\')
-    if((Split-Path -Parent $full) -ne $temp -or (Split-Path -Leaf $full) -notlike 'aoc-*' -or -not [IO.Directory]::Exists($full)){return}
+function Tf-RemoveDir([string]$full){
+    if(-not $full -or -not [IO.Directory]::Exists($full)){return}
     # Git marks pack files read-only; clear that so the folder can go.
     Get-ChildItem -LiteralPath $full -Recurse -Force -File -ErrorAction SilentlyContinue|ForEach-Object {if($_.IsReadOnly){$_.IsReadOnly=$false}}
     Remove-Item -LiteralPath $full -Recurse -Force -ErrorAction SilentlyContinue
 }
+function Remove-TestFixtures([string]$Path,[switch]$NoSweep){
+    if(-not $Path){return}
+    $temp=[IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\')
+    $full=[IO.Path]::GetFullPath($Path).TrimEnd('\')
+    $leaf=Split-Path -Leaf $full
+    if((Split-Path -Parent $full) -ne $temp -or $leaf -notlike 'aoc-*'){return}
+    Tf-RemoveDir $full
+    # Once a suite passes, older failed fixtures (>10 min) of that same suite prefix are no longer needed.
+    if(-not $NoSweep -and $leaf -match '^(aoc-[^-]+)-'){
+        $prefix=$Matches[1]+'-'
+        $sweepLimit=(Get-Date).AddMinutes(-10)
+        foreach($d in @(Get-ChildItem -LiteralPath $temp -Directory -Filter ($prefix+'*') -ErrorAction SilentlyContinue)){
+            if($d.FullName -ne $full -and $d.CreationTime -lt $sweepLimit -and $d.LastWriteTime -lt $sweepLimit){Tf-RemoveDir $d.FullName}
+        }
+    }
+}
 
-# Leftovers kept by failed runs are useful only while the failure is being investigated: after 48 h they go.
-# Runs in progress are recent, so they are never touched; nothing without the aoc- prefix is touched either.
-function Clear-StaleTestFixtures([int]$OlderThanHours=48){
+# Leftovers kept by failed runs are useful only while the failure is being investigated: after 12 h they go.
+# Ephemeral snapshot/run folders (>2 h) and lock ready files (>1 h) are swept faster; non-aoc-* items stay untouched.
+function Clear-StaleTestFixtures([int]$OlderThanHours=12){
+    $temp=[IO.Path]::GetTempPath()
     $limit=(Get-Date).AddHours(-$OlderThanHours)
-    foreach($d in @(Get-ChildItem -LiteralPath ([IO.Path]::GetTempPath()) -Directory -Filter 'aoc-*' -ErrorAction SilentlyContinue)){
-        if($d.CreationTime -lt $limit -and $d.LastWriteTime -lt $limit){Remove-TestFixtures $d.FullName}
+    $fastLimit=(Get-Date).AddHours(-2)
+    $lockLimit=(Get-Date).AddHours(-1)
+    foreach($d in @(Get-ChildItem -LiteralPath $temp -Directory -Filter 'aoc-*' -ErrorAction SilentlyContinue)){
+        $cut=if($d.Name -like 'aoc-snapshot-*' -or $d.Name -like 'aoc-run-*'){$fastLimit}else{$limit}
+        if($d.CreationTime -lt $cut -and $d.LastWriteTime -lt $cut){Tf-RemoveDir $d.FullName}
+    }
+    foreach($f in @(Get-ChildItem -LiteralPath $temp -File -Filter 'aoc-lock-*.ready' -ErrorAction SilentlyContinue)){
+        if($f.CreationTime -lt $lockLimit -and $f.LastWriteTime -lt $lockLimit){Remove-Item -LiteralPath $f.FullName -Force -ErrorAction SilentlyContinue}
     }
 }
 Clear-StaleTestFixtures

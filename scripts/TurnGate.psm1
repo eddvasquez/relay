@@ -193,8 +193,10 @@ function Invoke-AgentOpsTestRun {
     param([Parameter(Mandatory)][string]$ProjectPath,[string[]]$Suites=@(),[int]$Parallel=1,[switch]$Changed,[switch]$Snapshot)
     if($Snapshot){return (Tg-SnapshotRun $ProjectPath $Suites $Parallel ([bool]$Changed))}
     $res=[ordered]@{Code=1;Status='RED';Fingerprint=$null;Results=@();Evidence=$null;Issues=@()}
-    $temp=@();$runMark=$null
+    $runDir=Join-Path ([IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\')) ('aoc-run-'+[guid]::NewGuid().ToString('N').Substring(0,12))
+    $runMark=$null
     try{
+        [IO.Directory]::CreateDirectory($runDir)|Out-Null
         $root=(Resolve-Path -LiteralPath $ProjectPath).Path
         $before=Get-AgentOpsCodeFingerprint -ProjectPath $root;$res.Fingerprint=$before.Fingerprint
         if($before.Fingerprint){$runMark=Tg-MarkRun $root $before.Fingerprint}
@@ -219,7 +221,7 @@ function Invoke-AgentOpsTestRun {
             while($queue.Count -and $running.Count -lt $slots){
                 $job=$queue.Dequeue()
                 if(-not [IO.File]::Exists($job.File)){[void]$parts[$job.Suite].Add([pscustomobject]@{Exit=-1;Summary='no existe';Shard='';Failures=@()});continue}
-                $out=[IO.Path]::GetTempFileName();$err=[IO.Path]::GetTempFileName();$temp+=@($out,$err)
+                $id=[guid]::NewGuid().ToString('N').Substring(0,12);$out=Join-Path $runDir ($id+'.out');$err=Join-Path $runDir ($id+'.err')
                 $arguments=@('-NoProfile','-ExecutionPolicy','Bypass','-File',"`"$($job.File)`"");if($job.Shard){$arguments+=@('-Shard',$job.Shard)}
                 $proc=Start-Process -FilePath $engine -ArgumentList $arguments -RedirectStandardOutput $out -RedirectStandardError $err -NoNewWindow -PassThru
                 $null=$proc.Handle  # keeps the exit code available after the process ends
@@ -257,7 +259,7 @@ function Invoke-AgentOpsTestRun {
         [IO.File]::WriteAllText($path,($evidence|ConvertTo-Json -Depth 8),(New-Object Text.UTF8Encoding($false)))
         $res.Code=0;$res.Status='GREEN';$res.Evidence=$path
     }catch{$res.Issues=@($_.Exception.Message)}
-    finally{foreach($f in $temp){Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue};if($runMark){Remove-Item -LiteralPath $runMark -Force -ErrorAction SilentlyContinue}}
+    finally{if([IO.Directory]::Exists($runDir)){Remove-Item -LiteralPath $runDir -Recurse -Force -ErrorAction SilentlyContinue};if($runMark){Remove-Item -LiteralPath $runMark -Force -ErrorAction SilentlyContinue}}
     return [pscustomobject]$res
 }
 function Tg-Counter([string]$stateDir,[string]$sessionId){

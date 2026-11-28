@@ -147,5 +147,40 @@ try{
 }catch{$failures.Add("catalog: $($_.Exception.Message)")}
 if($failures.Count -eq $before){$passed++;Write-Host 'PASS core skills catalogue passes strict structural checks'}
 
+# 10. Passing a suite sweeps older leftovers of the same suite (>10 min); snapshot/run/lock leftovers are swept faster; TurnGate isolates temp files under aoc-run-*.
+$before=$failures.Count
+try{
+    . (Join-Path $PSScriptRoot 'TestFixtures.ps1')
+    $temp=[IO.Path]::GetTempPath()
+    $cur=Join-Path $temp ('aoc-hygienetmp-'+[guid]::NewGuid().ToString('N'));[IO.Directory]::CreateDirectory($cur)|Out-Null
+    $oldSame=Join-Path $temp ('aoc-hygienetmp-'+[guid]::NewGuid().ToString('N'));[IO.Directory]::CreateDirectory($oldSame)|Out-Null
+    $parSame=Join-Path $temp ('aoc-hygienetmp-'+[guid]::NewGuid().ToString('N'));[IO.Directory]::CreateDirectory($parSame)|Out-Null
+    $snapOld=Join-Path $temp ('aoc-snapshot-'+[guid]::NewGuid().ToString('N'));[IO.Directory]::CreateDirectory($snapOld)|Out-Null
+    $runOld=Join-Path $temp ('aoc-run-'+[guid]::NewGuid().ToString('N'));[IO.Directory]::CreateDirectory($runOld)|Out-Null
+    $lockOld=Join-Path $temp ('aoc-lock-'+[guid]::NewGuid().ToString('N')+'.ready');[IO.File]::WriteAllText($lockOld,'held')
+    $foreign2=Join-Path $temp ('ajena2-'+[guid]::NewGuid().ToString('N'));[IO.Directory]::CreateDirectory($foreign2)|Out-Null
+    foreach($x in @($oldSame,$snapOld,$runOld,$lockOld,$foreign2)){
+        $it=Get-Item $x;$it.CreationTime=(Get-Date).AddHours(-3);$it.LastWriteTime=(Get-Date).AddHours(-3)
+    }
+    try{
+        Remove-TestFixtures $cur
+        if(Test-Path -LiteralPath $cur){$failures.Add('Remove-TestFixtures kept current folder')}
+        if(Test-Path -LiteralPath $oldSame){$failures.Add('Remove-TestFixtures kept older folder of the same suite prefix (>10 min)')}
+        if(-not (Test-Path -LiteralPath $parSame)){$failures.Add('Remove-TestFixtures deleted recent parallel folder (<10 min) of the same prefix')}
+        Clear-StaleTestFixtures
+        if(Test-Path -LiteralPath $snapOld){$failures.Add('Clear-StaleTestFixtures kept aoc-snapshot-* older than 2 h')}
+        if(Test-Path -LiteralPath $runOld){$failures.Add('Clear-StaleTestFixtures kept aoc-run-* older than 2 h')}
+        if(Test-Path -LiteralPath $lockOld){$failures.Add('Clear-StaleTestFixtures kept aoc-lock-*.ready older than 1 h')}
+        if(-not (Test-Path -LiteralPath $foreign2)){$failures.Add('Clear-StaleTestFixtures deleted a foreign folder')}
+        $tg=[IO.File]::ReadAllText((Join-Path $source 'scripts/TurnGate.psm1'))
+        if($tg -notmatch 'aoc-run-'){$failures.Add('TurnGate.psm1 must isolate temp stdout/stderr files under aoc-run-*')}
+    }finally{
+        foreach($x in @($cur,$oldSame,$parSame,$snapOld,$runOld,$lockOld,$foreign2)){
+            if(Test-Path -LiteralPath $x){Remove-Item -LiteralPath $x -Recurse -Force -ErrorAction SilentlyContinue}
+        }
+    }
+}catch{$failures.Add("Temp cleanup: $($_.Exception.Message)")}
+if($failures.Count -eq $before){$passed++;Write-Host 'PASS same-suite sweep, fast snapshot/run/lock cleanup and TurnGate aoc-run-* isolation'}
+
 if($failures.Count){$failures|ForEach-Object {Write-Host "FAIL $_"};Write-Host "Repository hygiene: $passed passed, $($failures.Count) failures.";exit 1}
 Write-Host "Repository hygiene: $passed passed."
