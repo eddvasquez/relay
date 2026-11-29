@@ -33,7 +33,7 @@ Test 'install.sh and update.sh pass bash -n syntax check when bash is available'
     try{
         foreach($f in @('install.sh','update.sh')){
             $target="./$f"
-            if($bash.Source -match '[\\/]System32[\\/]bash\.exe$' -and $source -match '^([A-Za-z]):[\\/](.*)$'){
+            if($bash.Source -match '[\\/](System32|WindowsApps)[\\/]bash\.exe$' -and $source -match '^([A-Za-z]):[\\/](.*)$'){
                 $target="/mnt/$($Matches[1].ToLower())/$($Matches[2] -replace '\\','/')/$f"
             }
             & $bash.Source -n $target
