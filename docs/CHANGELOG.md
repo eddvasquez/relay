@@ -6,6 +6,9 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Unreleased]
 
+### Fixed
+- `scripts/Versioning.psm1` (`tests/versioning.tests.ps1`): exime los tags históricos ancestros de `refs/agent-ops/pre-migration/*` de la validación retroactiva de `CHANGELOG.md`, manteniendo la validación estricta para tags posteriores a la migración.
+
 ## [3.29.1] - 2026-11-28
 ### Fixed
 - `tests/pre-commit.tests.ps1`: apunta la verificación del patrón de credenciales a `scripts/UpdateState.psm1` tras la extracción desde `UpdateCoordinator.psm1`.
@@ -52,7 +55,10 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - Mecanismo de destilación gobernada de sesión (`SessionDistill.psm1`, `session-distill.ps1`): observa correcciones y ciclos fallo→solución durante la sesión mediante semilla silenciosa en `SessionStart.psm1` / `PreCompact` y `templates/AGENTS.md`, permanece en silencio sin señal (`QUIET`), clasifica por destino más ligero y aplica barrera AppSec (`SecretScan` + anonimización de rutas, correos, query params y `.context/private_terms.txt`) en `New-LearningCandidate`.
 
 ### Fixed
-- `LearningProposals.psm1` (`Invoke-LearningProposalApply`): inserta la nueva versión debajo de `## [Unreleased]` en `changelogs/<skill>.md` (orden Keep a Changelog) y normaliza `CRLF`/`LF` al aplicar bloques `Antes:` → `Después:`.
+- `LearningProposals.psm1` (`Invoke-LearningProposalApply`): inserta la nueva versión debajo de `## [Unreleased]
+
+### Fixed
+- `scripts/Versioning.psm1` (`tests/versioning.tests.ps1`): exime los tags históricos ancestros de `refs/agent-ops/pre-migration/*` de la validación retroactiva de `CHANGELOG.md`, manteniendo la validación estricta para tags posteriores a la migración.` en `changelogs/<skill>.md` (orden Keep a Changelog) y normaliza `CRLF`/`LF` al aplicar bloques `Antes:` → `Después:`.
 
 ## [3.24.0] - 2026-11-26
 ### Added

@@ -163,6 +163,21 @@ Assert-Code (Test-AgentOpsVersioning -RepositoryPath $r5) 0 'repository without 
 & git -C $r5 -c user.name=Tests -c user.email=tests@localhost tag -a v1.0.0 -m 'unversioned tag'
 Assert-Code (Test-AgentOpsVersioning -RepositoryPath $r5) 0 'tags in a repository without a project changelog are not judged'
 
+# 13b. Pre-migration tags (ancestors of refs/agent-ops/pre-migration/*) are exempt from CHANGELOG history checks; post-migration tags are enforced.
+$r6=New-Fixture
+Set-File $r6 'src/legacy.js' 'v1'
+Save-Commit $r6 'legacy release'
+& git -C $r6 -c user.name=Tests -c user.email=tests@localhost tag -a v1.0.0 -m 'legacy'
+$legacyHead=(& git -C $r6 rev-parse HEAD).Trim()
+& git -C $r6 update-ref 'refs/agent-ops/pre-migration/mig-1' $legacyHead
+Set-File $r6 'CHANGELOG.md' (Log @())
+Save-Commit $r6 'migrate to agent-ops'
+Assert-Code (Test-AgentOpsVersioning -RepositoryPath $r6) 0 'pre-migration tags without root CHANGELOG.md are exempted'
+Set-File $r6 'src/legacy.js' 'v2'
+Save-Commit $r6 'post-migration release'
+& git -C $r6 -c user.name=Tests -c user.email=tests@localhost tag -a v2.0.0 -m 'post'
+Assert-Issue (Test-AgentOpsVersioning -RepositoryPath $r6) 'v2\.0\.0' 'post-migration tags without matching CHANGELOG.md entry are still rejected'
+
 # 14. CLI returns JSON and the exit code.
 $engine=(Get-Process -Id $PID).Path
 $json=& $engine -NoProfile -ExecutionPolicy Bypass -File (Join-Path $source 'scripts/check-versioning.ps1') -RepositoryPath $r2|Out-String

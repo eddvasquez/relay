@@ -116,7 +116,15 @@ function Test-AgentOpsVersioning {
         }
 
         # Tags: vX.Y.Z (project) and <skill>@vX.Y.Z must match the files at the tagged commit.
+        # Tags that are ancestors of a pre-migration baseline ref are exempt from retroactive checks.
+        $preMigrationRefs=@((Vr-Git $root @('for-each-ref','--format=%(objectname)','refs/agent-ops/pre-migration') -AllowFailure) -split "\r?\n"|Where-Object {$_})
         foreach($tag in @((Vr-Git $root @('tag','--list')) -split "\r?\n"|Where-Object {$_})){
+            $isPreMigration=$false
+            foreach($refSha in $preMigrationRefs){
+                $anc=Invoke-Git -RepositoryPath $root -Arguments @('merge-base','--is-ancestor',"$tag^{commit}",$refSha) -AllowFailure
+                if($anc.ExitCode -eq 0){$isPreMigration=$true;break}
+            }
+            if($isPreMigration){continue}
             if($tag -match ('^v('+$script:semver+')$')){
                 $v=$Matches[1]
                 # Project tags are only judged in repositories that keep a project changelog.
