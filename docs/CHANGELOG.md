@@ -8,6 +8,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ### Fixed
 - `scripts/Versioning.psm1` (`tests/versioning.tests.ps1`): exime los tags históricos ancestros de `refs/agent-ops/pre-migration/*` de la validación retroactiva de `CHANGELOG.md`, manteniendo la validación estricta para tags posteriores a la migración.
+- `tests/unix-parity.tests.ps1`: traduce rutas de Windows a `/mnt/<drive>/...` cuando `bash` apunta a WSL (`System32\bash.exe`) para ejecutar `bash -n` correctamente.
 
 ## [3.29.1] - 2026-11-28
 ### Fixed
@@ -58,7 +59,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - `LearningProposals.psm1` (`Invoke-LearningProposalApply`): inserta la nueva versión debajo de `## [Unreleased]
 
 ### Fixed
-- `scripts/Versioning.psm1` (`tests/versioning.tests.ps1`): exime los tags históricos ancestros de `refs/agent-ops/pre-migration/*` de la validación retroactiva de `CHANGELOG.md`, manteniendo la validación estricta para tags posteriores a la migración.` en `changelogs/<skill>.md` (orden Keep a Changelog) y normaliza `CRLF`/`LF` al aplicar bloques `Antes:` → `Después:`.
+- `scripts/Versioning.psm1` (`tests/versioning.tests.ps1`): exime los tags históricos ancestros de `refs/agent-ops/pre-migration/*` de la validación retroactiva de `CHANGELOG.md`, manteniendo la validación estricta para tags posteriores a la migración.
+- `tests/unix-parity.tests.ps1`: traduce rutas de Windows a `/mnt/<drive>/...` cuando `bash` apunta a WSL (`System32\bash.exe`) para ejecutar `bash -n` correctamente.` en `changelogs/<skill>.md` (orden Keep a Changelog) y normaliza `CRLF`/`LF` al aplicar bloques `Antes:` → `Después:`.
 
 ## [3.24.0] - 2026-11-26
 ### Added
