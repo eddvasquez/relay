@@ -29,17 +29,11 @@ Test 'update.sh uses Relay branding, updates from origin/stable only, and delega
 Test 'install.sh and update.sh pass bash -n syntax check when bash is available' {
     $bash=Get-Command bash -ErrorAction SilentlyContinue
     if(-not $bash){Write-Host 'SKIP bash not found';return}
-    Push-Location $source
-    try{
-        foreach($f in @('install.sh','update.sh')){
-            $target="./$f"
-            if($bash.Source -match '[\\/](System32|WindowsApps)[\\/]bash\.exe$' -and $source -match '^([A-Za-z]):[\\/](.*)$'){
-                $target="/mnt/$($Matches[1].ToLower())/$($Matches[2] -replace '\\','/')/$f"
-            }
-            & $bash.Source -n $target
-            Assert ($LASTEXITCODE -eq 0) "$f failed bash -n (exit $LASTEXITCODE)"
-        }
-    }finally{Pop-Location}
+    foreach($f in @('install.sh','update.sh')){
+        $scriptText=[IO.File]::ReadAllText((Join-Path $source $f),[Text.Encoding]::UTF8) -replace "`r`n","`n"
+        $scriptText | & $bash.Source -n
+        Assert ($LASTEXITCODE -eq 0) "$f failed bash -n (exit $LASTEXITCODE)"
+    }
 }
 
 Write-Host "Unix parity: $script:passed passed, $script:failed failed."
