@@ -45,7 +45,16 @@ try{
         & git -C $TargetDir diff --quiet;if($LASTEXITCODE -ne 0){throw 'Tracked local edits found; review before installing.'}
         & git -C $TargetDir diff --cached --quiet;if($LASTEXITCODE -ne 0){throw 'Staged local edits found; review before installing.'}
         $origin=& git -C $TargetDir remote get-url origin
-        if($LASTEXITCODE -ne 0 -or ($origin.TrimEnd('/') -replace '\.git$','') -ne ($RepoUrl.TrimEnd('/') -replace '\.git$','')){throw 'Existing origin differs from the requested source.'}
+        $origNorm=if($origin){$origin.Trim().TrimEnd('/') -replace '\.git$',''}else{''}
+        $reqNorm=$RepoUrl.Trim().TrimEnd('/') -replace '\.git$',''
+        if($LASTEXITCODE -ne 0){throw 'Existing origin differs from the requested source.'}
+        if($origNorm -ne $reqNorm){
+            # Safe bridge only for eddvasquez/agent-ops-core -> eddvasquez/relay (Test-AgentOpsLegacyRepoMigration).
+            if($origNorm -ieq 'https://github.com/eddvasquez/agent-ops-core' -and $reqNorm -ieq 'https://github.com/eddvasquez/relay'){
+                & git -C $TargetDir remote set-url origin $RepoUrl
+                if($LASTEXITCODE -ne 0){throw 'Failed to migrate legacy origin remote.'}
+            }else{throw 'Existing origin differs from the requested source.'}
+        }
         if($LocalDevelopment){& git -C $TargetDir pull --ff-only;if($LASTEXITCODE -ne 0){throw 'Explicit development update failed.'}}
         else{
             & git -C $TargetDir fetch origin refs/heads/stable:refs/remotes/origin/stable

@@ -33,7 +33,10 @@ function Up-Prepare($s,$runner){
         Up-GitOk @('--git-dir',$cache,'remote','add','origin',$s.Identity.RepoUrl) (120-$clock.Elapsed.TotalSeconds) $runner|Out-Null
     }
     $origin=(Up-GitOk @('--git-dir',$cache,'remote','get-url','origin') (120-$clock.Elapsed.TotalSeconds) $runner).Trim()
-    if((Up-Repo $origin) -ne $s.Identity.RepoUrl){throw 'Cached repository identity mismatch.'}
+    if((Up-Repo $origin) -ne $s.Identity.RepoUrl){
+        if(Test-AgentOpsLegacyRepoMigration $origin $s.Identity.RepoUrl){Up-GitOk @('--git-dir',$cache,'remote','set-url','origin',$s.Identity.RepoUrl) (120-$clock.Elapsed.TotalSeconds) $runner|Out-Null}
+        else{throw 'Cached repository identity mismatch.'}
+    }
     if($local){Up-GitOk @('--git-dir',$cache,'fetch','--no-tags',$s.Candidate.Local.Source,'HEAD') (120-$clock.Elapsed.TotalSeconds) $runner|Out-Null}
     else{Up-GitOk @('--git-dir',$cache,'fetch','--no-tags','--depth=1','origin','refs/heads/stable') (120-$clock.Elapsed.TotalSeconds) $runner|Out-Null}
     $fetched=(Up-GitOk @('--git-dir',$cache,'rev-parse','FETCH_HEAD') (120-$clock.Elapsed.TotalSeconds) $runner).Trim()
@@ -272,7 +275,18 @@ function Initialize-AgentOpsUpdate {
         if(-not $owned){return [pscustomobject](Up-Result $null 'BUSY' 3)}
         if([IO.File]::Exists($statePath)){
             $s=Up-State (Join-Path $config.StateDir 'watch-config.json')
-            if($s.Identity.RepoUrl -ne $repo -or $s.Config.InstallRoot -ne $config.InstallRoot){throw 'Installation identity changed; existing state preserved.'}
+            if($s.Config.InstallRoot -ne $config.InstallRoot){throw 'Installation identity changed; existing state preserved.'}
+            if($s.Identity.RepoUrl -ne $repo){
+                if(Test-AgentOpsLegacyRepoMigration $s.Identity.RepoUrl $repo){
+                    $s.Identity.RepoUrl=$repo;Up-Save $s
+                    $cache=Up-Child $s.Config.RuntimeDir 'repository.git'
+                    if([IO.Directory]::Exists($cache)){
+                        $co=(Up-Git @('--git-dir',$cache,'remote','get-url','origin') $script:localGit)
+                        if($co.ExitCode -eq 0 -and (Test-AgentOpsLegacyRepoMigration ([string]$co.Output).Trim() $repo)){Up-Git @('--git-dir',$cache,'remote','set-url','origin',$repo) $script:localGit|Out-Null}
+                    }
+                }
+                else{throw 'Installation identity changed; existing state preserved.'}
+            }
             if(($s.Mode -eq 'LOCAL_DEV') -ne [bool]$LocalDevelopment){throw 'Do not silently mix development and verified installations. Use a separate state/bootstrap directory.'}
             $s.Config.WatcherEnabled=$WatcherEnabled;Up-Save $s
             return (Invoke-AgentOpsUpdate -ConfigPath (Join-Path $config.StateDir 'watch-config.json') -Action Check -Verifier $Verifier -GitRunner $GitRunner -TaskController $TaskController)
@@ -300,7 +314,17 @@ function Invoke-AgentOpsUpdate {
         if(-not [IO.File]::Exists($ConfigPath)){return [pscustomobject](Up-Result $null 'NOT_INSTALLED')}
         if(-not [IO.File]::Exists((Join-Path (Split-Path -Parent $ConfigPath) 'update-state.json'))){return [pscustomobject](Up-Result $null 'MIGRATION_REQUIRED' 2)}
         $s=Up-State $ConfigPath
-        if($RepoUrl -and (Up-Repo $RepoUrl) -ne $s.Identity.RepoUrl){throw 'Repository/channel mismatch; cached releases cannot be reused.'}
+        if($RepoUrl -and (Up-Repo $RepoUrl) -ne $s.Identity.RepoUrl){
+            if(Test-AgentOpsLegacyRepoMigration $s.Identity.RepoUrl $RepoUrl){
+                $s.Identity.RepoUrl=(Up-Repo $RepoUrl);Up-Save $s
+                $cache=Up-Child $s.Config.RuntimeDir 'repository.git'
+                if([IO.Directory]::Exists($cache)){
+                    $co=(Up-Git @('--git-dir',$cache,'remote','get-url','origin') $script:localGit)
+                    if($co.ExitCode -eq 0 -and (Test-AgentOpsLegacyRepoMigration ([string]$co.Output).Trim() $s.Identity.RepoUrl)){Up-Git @('--git-dir',$cache,'remote','set-url','origin',$s.Identity.RepoUrl) $script:localGit|Out-Null}
+                }
+            }
+            else{throw 'Repository/channel mismatch; cached releases cannot be reused.'}
+        }
         if($s.Mode -eq 'LOCAL_DEV'){return [pscustomobject](Up-Result $s 'LOCAL_DEV')}
         if($s.Active -and -not [IO.File]::Exists((Join-Path $s.Config.StateDir 'activation-pending.json'))){Up-ValidateRelease $s $s.Active|Out-Null}
         if($BeginSession -and -not $SessionId){$SessionId=[guid]::NewGuid().ToString('N')}

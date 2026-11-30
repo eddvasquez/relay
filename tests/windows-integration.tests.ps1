@@ -150,6 +150,20 @@ Test 'explicit local development install never auto-pulls; existing non-Git fold
     & (Join-Path $repo 'install.ps1') -RepoUrl $remote -TargetDir $occupied -HubDir $p.HubDir -Targets $p.Targets -StateDir $p.StateDir -SkipTask -LocalDevelopment
     Assert ($LASTEXITCODE -eq 1 -and [IO.File]::ReadAllText((Join-Path $occupied 'keep.txt')) -eq 'keep') 'Installer removed existing folder'
 }
+Test 'legacy origin migration helper allows only eddvasquez/agent-ops-core -> eddvasquez/relay and install.ps1 blocks other origins' {
+    Import-Module (Join-Path $repo 'scripts/UpdateState.psm1') -Force -DisableNameChecking
+    Assert (Test-AgentOpsLegacyRepoMigration 'https://github.com/eddvasquez/agent-ops-core' 'https://github.com/eddvasquez/relay') 'Legacy->canonical must be allowed'
+    Assert (-not (Test-AgentOpsLegacyRepoMigration 'https://github.com/eddvasquez/agent-ops-core' 'https://github.com/other/relay')) 'Different owner must be blocked'
+    Assert (-not (Test-AgentOpsLegacyRepoMigration 'https://github.com/other/agent-ops-core' 'https://github.com/eddvasquez/relay')) 'Different legacy owner must be blocked'
+    $foreign=Join-Path $base 'foreign-install';[IO.Directory]::CreateDirectory($foreign)|Out-Null
+    & git init -q -b stable $foreign
+    & git -C $foreign remote add origin 'https://github.com/other/repo.git'
+    $p=Config;$err=$false
+    try{& (Join-Path $repo 'install.ps1') -RepoUrl 'https://github.com/eddvasquez/relay.git' -TargetDir $foreign -HubDir $p.HubDir -Targets $p.Targets -StateDir $p.StateDir -SkipTask}catch{$err=$true}
+    Assert ($err -or $LASTEXITCODE -ne 0) 'install.ps1 accepted an unrelated existing origin'
+    $instText=[IO.File]::ReadAllText((Join-Path $repo 'install.ps1'))
+    Assert ($instText -match 'Test-AgentOpsLegacyRepoMigration' -and $instText -match 'remote.*set-url.*origin') 'install.ps1 missing automatic legacy remote migration'
+}
 Write-Host "Integration results: $passed passed, $failures failed. Fixtures: $base"
 if(-not $failures){Remove-TestFixtures $base}
 if($failures){exit 1}

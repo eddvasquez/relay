@@ -26,6 +26,9 @@ Test 'update.sh uses Relay branding, updates from origin/stable only, and delega
     Assert ($updateSh -match 'RELAY_BRANCH:-stable' -and $updateSh -match 'git .*fetch origin' -and $updateSh -match 'ff-only.*origin/') 'update.sh must fetch and ff-only merge origin/stable'
     Assert ($updateSh -match 'start-session\.ps1' -and $updateSh -match 'XDG_DATA_HOME') 'update.sh must delegate to start-session.ps1 when pwsh + XDG state exist'
 }
+Test 'install.sh migrates origin from eddvasquez/agent-ops-core to eddvasquez/relay when updating existing install' {
+    Assert ($installSh -match 'eddvasquez/agent-ops-core' -and $installSh -match 'remote\s+set-url\s+origin') 'install.sh must migrate existing eddvasquez/agent-ops-core origin to eddvasquez/relay'
+}
 Test 'install.sh and update.sh pass bash -n syntax check when bash is available' {
     $bash=Get-Command bash -ErrorAction SilentlyContinue
     if(-not $bash){Write-Host 'SKIP bash not found';return}

@@ -438,6 +438,40 @@ Test 'a tampered local proof makes the local release invalid; revert returns to 
     Assert ($r.Code -eq 0 -and $r.Status -eq 'UPDATED' -and $r.ActiveSha -eq $f.OldSha) ($r|ConvertTo-Json -Depth 8)
     Assert ([IO.File]::ReadAllText((Join-Path $f.Parameters.Targets[0] 'dev-tdd/SKILL.md')) -eq 'core v1') 'Revert did not restore the confirmed skills'
 }
+Test 'legacy eddvasquez/agent-ops-core identity migrates cleanly to eddvasquez/relay while unrelated repos remain blocked' {
+    $f=Fixture;$new=Publish $f 'core v2'
+    $legacy='https://github.com/eddvasquez/agent-ops-core';$canonical='https://github.com/eddvasquez/relay'
+    $st=Get-Content $f.StatePath -Raw|ConvertFrom-Json
+    $st.Identity.RepoUrl=$legacy
+    [IO.File]::WriteAllText($f.StatePath,($st|ConvertTo-Json -Depth 20))
+    $relManifest=Join-Path $st.Active.Path '.agent-ops-release.json'
+    $rm=Get-Content $relManifest -Raw|ConvertFrom-Json;$rm.RepoUrl=$legacy
+    [IO.File]::WriteAllText($relManifest,($rm|ConvertTo-Json -Depth 20))
+    $cache=Join-Path $f.Parameters.RuntimeDir 'repository.git'
+    if([IO.Directory]::Exists($cache)){& git --git-dir $cache remote set-url origin $legacy}
+    $gitStub={param($gitArgs,$sec)
+        $a=@($gitArgs|ForEach-Object {[string]$_})
+        if($a -contains 'ls-remote'){return [pscustomobject]@{ExitCode=0;Output=("$new`trefs/heads/stable")}}
+        if($a.Count -ge 4 -and $a[2] -eq 'fetch'){
+            $idx=[array]::IndexOf($a,'origin');if($idx -ge 0){$a[$idx]=$f.Remote}
+        }
+        $psi=New-Object Diagnostics.ProcessStartInfo
+        $psi.FileName='git';$psi.Arguments=(($a|ForEach-Object {if($_ -match '\s'){'"'+$_+'"'}else{$_}}) -join ' ')
+        $psi.UseShellExecute=$false;$psi.RedirectStandardOutput=$true;$psi.RedirectStandardError=$true;$psi.CreateNoWindow=$true
+        $p=[Diagnostics.Process]::Start($psi);$o=$p.StandardOutput.ReadToEnd();$p.WaitForExit()
+        return [pscustomobject]@{ExitCode=$p.ExitCode;Output=$o}
+    }
+    $r=Initialize-AgentOpsUpdate -InstallRoot $f.Parameters.InstallRoot -RepoUrl ($canonical+'.git') -StateDir $f.Parameters.StateDir -RuntimeDir $f.Parameters.RuntimeDir -HubDir $f.Parameters.HubDir -Targets $f.Parameters.Targets -WatcherEnabled:$false -Verifier $script:proof -GitRunner $gitStub
+    Assert ($r.Code -eq 0) ('Legacy migration failed: '+($r|ConvertTo-Json -Depth 6))
+    $after=Get-Content $f.StatePath -Raw|ConvertFrom-Json
+    Assert ($after.Identity.RepoUrl -eq $canonical) ('RepoUrl not migrated: '+$after.Identity.RepoUrl)
+    if([IO.Directory]::Exists($cache)){
+        $cacheOrigin=(& git --git-dir $cache remote get-url origin).Trim()
+        Assert ($cacheOrigin -eq $canonical) ('Cache origin not migrated: '+$cacheOrigin)
+    }
+    $blocked=Initialize-AgentOpsUpdate -InstallRoot $f.Parameters.InstallRoot -RepoUrl 'https://github.com/other/repo.git' -StateDir $f.Parameters.StateDir -RuntimeDir $f.Parameters.RuntimeDir -HubDir $f.Parameters.HubDir -Targets $f.Parameters.Targets -WatcherEnabled:$false -Verifier $script:proof -GitRunner $gitStub
+    Assert ($blocked.Code -ne 0 -and ($blocked.Issues -join ' ') -match 'identity changed') 'Unrelated RepoUrl change was not blocked'
+}
 Write-Host "Update results: $script:passed passed, $script:failed failed. Fixtures: $script:base"
 if(-not $script:failed){Remove-TestFixtures $script:base}
 if($script:failed){exit 1}

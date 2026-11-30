@@ -15,6 +15,13 @@ echo "=========================================================="
 # 1. Clonar o actualizar el repositorio publico desde stable (nunca borrar carpetas ajenas)
 if [ -d "$TARGET_DIR/.git" ]; then
     echo "[*] Repositorio detectado en $TARGET_DIR. Actualizando desde $BRANCH..."
+    ORIGIN_URL=$(git -C "$TARGET_DIR" remote get-url origin 2>/dev/null || true)
+    ORIG_NORM="${ORIGIN_URL%/}"; ORIG_NORM="${ORIG_NORM%.git}"
+    REQ_NORM="${REPO_URL%/}"; REQ_NORM="${REQ_NORM%.git}"
+    if [ "$ORIG_NORM" = "https://github.com/eddvasquez/agent-ops-core" ] && [ "$REQ_NORM" = "https://github.com/eddvasquez/relay" ]; then
+        echo "[*] Migrando origen remoto de agent-ops-core a relay..."
+        git -C "$TARGET_DIR" remote set-url origin "$REPO_URL"
+    fi
     git -C "$TARGET_DIR" fetch origin "$BRANCH" --quiet
     git -C "$TARGET_DIR" checkout -q "$BRANCH" 2>/dev/null || git -C "$TARGET_DIR" checkout -q -b "$BRANCH" "origin/$BRANCH"
     git -C "$TARGET_DIR" merge --ff-only "origin/$BRANCH"

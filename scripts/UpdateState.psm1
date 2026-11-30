@@ -75,6 +75,14 @@ function Up-Repo([string]$url){
     if([IO.Path]::IsPathRooted($url)){return (Up-Root $url)}
     throw 'Use an HTTPS repository URL or an explicit local development repository.'
 }
+$script:legacyRepo='https://github.com/eddvasquez/agent-ops-core'
+$script:canonicalRepo='https://github.com/eddvasquez/relay'
+function Test-AgentOpsLegacyRepoMigration([string]$FromUrl,[string]$ToUrl){
+    if([string]::IsNullOrWhiteSpace($FromUrl) -or [string]::IsNullOrWhiteSpace($ToUrl)){return $false}
+    $a=$FromUrl.Trim().TrimEnd('/') -replace '\.git$',''
+    $b=$ToUrl.Trim().TrimEnd('/') -replace '\.git$',''
+    return ($a -ieq $script:legacyRepo -and $b -ieq $script:canonicalRepo)
+}
 function Up-CIProof($repo,$sha,[double]$seconds){
     $uri=[uri]$repo
     if($uri.Scheme -ne 'https' -or $uri.Host -ne 'github.com' -or $uri.AbsolutePath -notmatch '^/[^/]+/[^/]+$'){return @{Verified=$false;Sha=$sha;Summary=@()}}
@@ -167,7 +175,7 @@ function Up-ValidateRelease($s,$record){
     $root=Up-Child $s.Config.RuntimeDir ('releases/'+$record.Sha)
     if($record.Path -ne $root){throw 'Release path does not match its SHA.'}
     $manifest=Up-Read (Up-Child $root '.agent-ops-release.json')
-    if($manifest.SchemaVersion -ne 1 -or $manifest.Sha -ne $record.Sha -or $manifest.RepoUrl -ne $s.Identity.RepoUrl){throw 'Release source/proof mismatch.'}
+    if($manifest.SchemaVersion -ne 1 -or $manifest.Sha -ne $record.Sha -or ($manifest.RepoUrl -ne $s.Identity.RepoUrl -and -not (Test-AgentOpsLegacyRepoMigration $manifest.RepoUrl $s.Identity.RepoUrl))){throw 'Release source/proof mismatch.'}
     if($manifest.Channel -eq 'stable'){if(-not $manifest.VerifiedCI){throw 'Release source/proof mismatch.'}}
     elseif($manifest.Channel -eq 'local'){
         if($manifest.VerifiedLocal -isnot [hashtable] -or $manifest.VerifiedLocal.Sha -ne $record.Sha -or (Up-LocalProof $s $record.Sha) -ne $manifest.VerifiedLocal.ProofHash){throw 'Local release proof missing or changed.'}
@@ -285,4 +293,4 @@ function Set-AgentOpsHubDir {
     }
     return [pscustomobject]$r
 }
-Export-ModuleMember -Function Up-Root,Up-Child,Up-Hash,Up-Write,Up-Read,Up-Mutex,Up-Lock,Up-Arguments,Up-Git,Up-GitOk,Up-Repo,Up-CIProof,Up-Paths,Up-State,Up-Save,Up-Estimate,Up-Result,Up-AllowedFile,Up-IsLocal,Up-LocalProof,Up-ValidateRelease,Get-AgentOpsActiveRelease,Get-AgentOpsReleasePolicy,Set-AgentOpsHubDir
+Export-ModuleMember -Function Up-Root,Up-Child,Up-Hash,Up-Write,Up-Read,Up-Mutex,Up-Lock,Up-Arguments,Up-Git,Up-GitOk,Up-Repo,Test-AgentOpsLegacyRepoMigration,Up-CIProof,Up-Paths,Up-State,Up-Save,Up-Estimate,Up-Result,Up-AllowedFile,Up-IsLocal,Up-LocalProof,Up-ValidateRelease,Get-AgentOpsActiveRelease,Get-AgentOpsReleasePolicy,Set-AgentOpsHubDir
