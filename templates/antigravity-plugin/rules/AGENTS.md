@@ -7,5 +7,6 @@ En un proyecto cuyo `AGENTS.md` exige MODO ENTRADA:
 3. En solicitudes sustanciales, fija la petición literal, los criterios y lo que no se toca con `acceptance.ps1 -Action New`, y antes de entregar pasa la revisión en contexto limpio (R-016). El revisor solo juzga y nunca cambia la oferta (R-017).
 4. Si unas pruebas u otra tarea larga corren en segundo plano, avisa una vez de qué corre y cuánto falta, y ofrece esperar o adelantar algo que no dependa de su resultado (R-015).
 5. No leas, muestres ni copies archivos de credenciales sin permiso explícito del usuario.
+6. En tareas web o de navegador, usa por defecto el servidor MCP `chrome-devtools` (snapshots de texto, consola, red y scripts) antes que `browser` / Computer Use para ahorrar tokens. Solo recurre a `browser` / Computer Use si `chrome-devtools` no está disponible, falla al conectar o se requiere explícitamente interacción visual/sesión en el navegador integrado, explicando el motivo.
 
 Fuera de esos proyectos, esta regla no aplica.

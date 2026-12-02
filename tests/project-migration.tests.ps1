@@ -336,6 +336,10 @@ Test 'an update held by the real installation never makes the suite busy (own lo
     try{$r=Invoke-ProjectMigration @f}finally{Stop-HeldRealLock $held}
     Assert ($r.Code -ne 3 -and $r.Status -ne 'BUSY') ($r|ConvertTo-Json -Depth 4)
 }
+Test 'active AGENTS.md template includes chrome-devtools MCP priority over Computer Use' {
+    $tpl=[IO.File]::ReadAllText((Join-Path $source 'templates/AGENTS.md'))
+    Assert ($tpl -match 'chrome-devtools' -and $tpl -match 'Computer Use|browser') 'templates/AGENTS.md missing chrome-devtools MCP priority rule'
+}
 Write-Host "Migration results: $passed passed, $failed failed. Fixtures: $base"
 if(-not $failed){Remove-TestFixtures $base}
 if($failed){exit 1}

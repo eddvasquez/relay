@@ -82,6 +82,12 @@ if(Get-Command agy -ErrorAction SilentlyContinue){
         Assert ($r.Code -eq 0 -and $r.Status -eq 'INSTALLED') ('agy validation: '+($r|ConvertTo-Json -Depth 4))
     }
 }
+Test 'packaged plugin rule requires chrome-devtools MCP before Computer Use only in Relay projects' {
+    $e=Env;$r=Install-AgentOpsAntigravityPlugin -StateDir $e.State -ConfigDir $e.Config -Version '9.9.9' -Validator $ok
+    Assert ($r.Code -eq 0) 'Plugin install failed'
+    $rule=[IO.File]::ReadAllText((Join-Path $e.Config 'plugins/agent-ops-core/rules/AGENTS.md'))
+    Assert ($rule -match 'chrome-devtools' -and $rule -match 'Computer Use|browser' -and $rule -match 'Fuera de esos proyectos, esta regla no aplica\.') 'Packaged rule missing chrome-devtools priority or Relay scope'
+}
 Write-Host "Antigravity plugin: $script:passed passed, $script:failed failed. Fixtures: $script:base"
 if(-not $script:failed){Remove-TestFixtures $script:base}
 if($script:failed){exit 1}

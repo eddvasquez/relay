@@ -32,6 +32,7 @@ Todo agente o modelo de Inteligencia Artificial (Claude Code, Antigravity/Gemini
 - **Sin excepciones:** ni «cambio pequeño», ni «es una línea», ni prisa. Solo el usuario puede eximir un cambio concreto, y la exención se anota en `activeContext.md`.
 - **Verificación antes del commit:** las suites que cubren lo modificado se ejecutan y deben estar en verde; si no existen, se escriben antes. El resultado (suite y n.º de pruebas) se anota en `activeContext.md`. Las pruebas crean sus archivos temporales en una carpeta propia y la borran al terminar en verde; si fallan, la conservan para revisar el fallo y se borra sola después.
 - **Nunca esperar pasivamente:** cuando se lancen pruebas o tareas en segundo plano, ofrecer siempre en ese mismo turno con botones qué siguiente tarea o diseño adelantar en paralelo (usando `ops-git-worktrees` si toca código mientras corren pruebas).
+- **Navegador (ahorro de tokens):** cuando el entorno disponga del servidor MCP `chrome-devtools`, úsalo por defecto para navegar, inspeccionar, probar formularios o depurar páginas web en lugar de `computer use` / subagente `browser`. Recurre a `computer use` únicamente como respaldo si `chrome-devtools` no está disponible, falla la conexión o el usuario pide explícitamente usar el navegador visual, indicando brevemente el motivo.
 - **Resto de skills, criterio de dominio:** son obligatorias cuando la tarea entra en el dominio que declara su descripción. Fuera de él se razona sin forzarlas: una skill mal aplicada también empeora el resultado.
 
 ---
