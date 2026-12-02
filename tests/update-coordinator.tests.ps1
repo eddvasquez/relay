@@ -472,6 +472,11 @@ Test 'legacy eddvasquez/agent-ops-core identity migrates cleanly to eddvasquez/r
     $blocked=Initialize-AgentOpsUpdate -InstallRoot $f.Parameters.InstallRoot -RepoUrl 'https://github.com/other/repo.git' -StateDir $f.Parameters.StateDir -RuntimeDir $f.Parameters.RuntimeDir -HubDir $f.Parameters.HubDir -Targets $f.Parameters.Targets -WatcherEnabled:$false -Verifier $script:proof -GitRunner $gitStub
     Assert ($blocked.Code -ne 0 -and ($blocked.Issues -join ' ') -match 'identity changed') 'Unrelated RepoUrl change was not blocked'
 }
+Test 'Up-CIProof queries GitHub Actions without status=success so re-run jobs are still verified' {
+    $us=[IO.File]::ReadAllText((Join-Path $source 'scripts/UpdateState.psm1'))
+    Assert ($us -match 'actions/workflows/windows-tests\.yml/runs\?event=push&head_sha=' -and $us -notmatch '&status=success&') 'Up-CIProof still filters by status=success'
+    Assert ($us -match "\`$_\.status -eq 'completed' -and \`$_\.conclusion -eq 'success'") 'Up-CIProof missing strict completion/conclusion check'
+}
 Write-Host "Update results: $script:passed passed, $script:failed failed. Fixtures: $script:base"
 if(-not $script:failed){Remove-TestFixtures $script:base}
 if($script:failed){exit 1}

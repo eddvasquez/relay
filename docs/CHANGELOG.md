@@ -6,6 +6,10 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Unreleased]
 
+## [3.31.1] - 2026-12-02
+### Fixed
+- `scripts/UpdateState.psm1` (`Up-CIProof`): elimina el parámetro `&status=success` de la consulta a la API de GitHub Actions (manteniendo la validación estricta `status == 'completed'` y `conclusion == 'success'`), evitando falsos `UNVERIFIED_CANDIDATE` cuando un flujo pasa tras un *Re-run failed jobs*.
+
 ## [3.31.0] - 2026-12-02
 ### Added
 - Prioridad obligatoria de `chrome-devtools` MCP sobre `computer use` / `browser` en proyectos con Relay (para ahorrar tokens, con respaldo justificado si `chrome-devtools` no está disponible o falla) en `templates/antigravity-plugin/rules/AGENTS.md` y `templates/AGENTS.md`.

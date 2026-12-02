@@ -95,7 +95,7 @@ function Up-CIProof($repo,$sha,[double]$seconds){
         [void]$client.DefaultRequestHeaders.TryAddWithoutValidation('Accept','application/vnd.github+json')
         [void]$client.DefaultRequestHeaders.TryAddWithoutValidation('X-GitHub-Api-Version','2022-11-28')
         if($env:GITHUB_TOKEN){$client.DefaultRequestHeaders.Authorization=New-Object Net.Http.Headers.AuthenticationHeaderValue('Bearer',$env:GITHUB_TOKEN)}
-        $url='https://api.github.com/repos'+$uri.AbsolutePath+'/actions/workflows/windows-tests.yml/runs?event=push&status=success&head_sha='+$sha+'&per_page=100'
+        $url='https://api.github.com/repos'+$uri.AbsolutePath+'/actions/workflows/windows-tests.yml/runs?event=push&head_sha='+$sha+'&per_page=100'
         $response=$client.GetAsync($url).GetAwaiter().GetResult()
         try{
             if(-not $response.IsSuccessStatusCode){throw ('CI verification unavailable (HTTP '+[int]$response.StatusCode+').')}
