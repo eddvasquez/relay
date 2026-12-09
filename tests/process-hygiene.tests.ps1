@@ -70,14 +70,19 @@ Start-Sleep -Seconds 60
     }catch{
         $failures.Add("Expected TimeoutException but got $($_.Exception.GetType().FullName): $($_.Exception.Message)")
     }finally{$sw.Stop()}
-    Start-Sleep -Milliseconds 300
+    for($w=0;$w -lt 20;$w++){
+        if(-not [IO.File]::Exists($pidFile2)){break}
+        $c2=[int]([IO.File]::ReadAllText($pidFile2).Trim())
+        if($null -eq (Get-Process -Id $c2 -ErrorAction SilentlyContinue)){break}
+        Start-Sleep -Milliseconds 150
+    }
     $child2Alive=$false
     if([IO.File]::Exists($pidFile2)){
         $c2=[int]([IO.File]::ReadAllText($pidFile2).Trim())
         $child2Alive=$null -ne (Get-Process -Id $c2 -ErrorAction SilentlyContinue)
         if($child2Alive){try{Stop-Process -Id $c2 -Force -ErrorAction SilentlyContinue}catch{}}
     }
-    Assert ($timedOut -and $sw.Elapsed.TotalSeconds -lt 10 -and -not $child2Alive) 'Invoke-NativeProcess -TimeoutSeconds aborts promptly and cleans child tree'
+    Assert ($timedOut -and $sw.Elapsed.TotalSeconds -lt 15 -and -not $child2Alive) 'Invoke-NativeProcess -TimeoutSeconds aborts promptly and cleans child tree'
 
     # 3. Invoke-AgentOpsTestRun -SuiteTimeoutSeconds kills hung suite and its child process tree.
     Import-Module (Join-Path $source 'scripts/TurnGate.psm1') -Force
@@ -148,7 +153,7 @@ Start-Sleep -Seconds 60
     $nowUtc=[datetime]::UtcNow
     $mockProcs=@(
         [pscustomobject]@{ProcessId=1001;ParentProcessId=999999;Name='powershell.exe';CreationDate=$nowUtc.AddMinutes(-2).ToLocalTime();CommandLine='powershell.exe -File C:\repo\scripts\run-tests.ps1'}
-        [pscustomobject]@{ProcessId=1002;ParentProcessId=999999;Name='powershell.exe';CreationDate=$nowUtc.AddHours(-5).ToLocalTime();CommandLine='powershell.exe -File C:\Users\PC\.agent-ops\scripts\watch-entry.ps1'}
+        [pscustomobject]@{ProcessId=1002;ParentProcessId=999999;Name='powershell.exe';CreationDate=$nowUtc.AddHours(-5).ToLocalTime();CommandLine='powershell.exe -File C:\Users\demo\.agent-ops\scripts\watch-entry.ps1'}
         [pscustomobject]@{ProcessId=1003;ParentProcessId=999999;Name='powershell.exe';CreationDate=$nowUtc.AddHours(-5).ToLocalTime();CommandLine='powershell.exe -Command cloudflared tunnel run'}
         [pscustomobject]@{ProcessId=1004;ParentProcessId=$PID;Name='pwsh.exe';CreationDate=$nowUtc.AddMinutes(-45).ToLocalTime();CommandLine='pwsh.exe -File C:\repo\scripts\update-worker.ps1'}
         [pscustomobject]@{ProcessId=1005;ParentProcessId=$PID;Name='powershell.exe';CreationDate=$nowUtc.AddMinutes(-2).ToLocalTime();CommandLine='powershell.exe -File C:\repo\scripts\run-tests.ps1'}

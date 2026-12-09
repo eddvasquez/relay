@@ -12,6 +12,9 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - `scripts/UpdateCoordinator.psm1`: expiración automática de trabajadores `PREPARING` colgados (>10 min) con cierre de su árbol de procesos.
 - `tests/repo-hygiene.tests.ps1`: nueva comprobación #12 contra llamadas `.WaitForExit()` sin límite de tiempo en `scripts/`.
 
+### Fixed
+- `tests/process-hygiene.tests.ps1`: anonimiza la ruta mock en la prueba de exclusión de `watch-entry.ps1` y sondea la salida del proceso hijo bajo carga.
+
 ## [3.31.1] - 2026-12-02
 ### Fixed
 - `scripts/UpdateState.psm1` (`Up-CIProof`): elimina el parámetro `&status=success` de la consulta a la API de GitHub Actions (manteniendo la validación estricta `status == 'completed'` y `conclusion == 'success'`), evitando falsos `UNVERIFIED_CANDIDATE` cuando un flujo pasa tras un *Re-run failed jobs*.
