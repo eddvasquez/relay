@@ -11,9 +11,38 @@ function ConvertTo-NativeArgumentString([string[]]$Arguments){
     return ($quoted -join ' ')
 }
 
+function Stop-NativeProcessTree {
+    [CmdletBinding()]
+    param([Diagnostics.Process]$Process,[int]$ProcessId=0)
+    $targetId=if($Process){try{$Process.Id}catch{0}}else{$ProcessId}
+    if($targetId -le 0){return}
+    if($Process){
+        try{if($Process.HasExited){return}}catch{return}
+        $killTree=$Process.GetType().GetMethod('Kill',[type[]]@([bool]))
+        if($killTree){
+            try{$Process.Kill($true);[void]$Process.WaitForExit(3000);return}catch{}
+        }
+    }
+    if($env:OS -eq 'Windows_NT' -or $PSVersionTable.PSEdition -eq 'Desktop'){
+        $taskkill=Join-Path $env:WINDIR 'System32\taskkill.exe'
+        if([IO.File]::Exists($taskkill)){
+            $psi=New-Object Diagnostics.ProcessStartInfo
+            $psi.FileName=$taskkill;$psi.Arguments="/PID $targetId /T /F"
+            $psi.UseShellExecute=$false;$psi.CreateNoWindow=$true;$psi.WindowStyle='Hidden'
+            $psi.RedirectStandardOutput=$true;$psi.RedirectStandardError=$true
+            try{
+                $k=[Diagnostics.Process]::Start($psi)
+                if($k){try{[void]$k.WaitForExit(5000)}finally{$k.Dispose()}}
+                return
+            }catch{}
+        }
+    }
+    try{Stop-Process -Id $targetId -Force -ErrorAction SilentlyContinue}catch{}
+}
+
 function Invoke-NativeProcess {
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$FilePath,[string[]]$Arguments=@(),[string]$WorkingDirectory='')
+    param([Parameter(Mandatory)][string]$FilePath,[string[]]$Arguments=@(),[string]$WorkingDirectory='',[int]$TimeoutSeconds=120)
     $info=New-Object Diagnostics.ProcessStartInfo
     $info.FileName=(Get-Command $FilePath -CommandType Application -ErrorAction Stop|Select-Object -First 1).Source
     $info.Arguments=ConvertTo-NativeArgumentString $Arguments
@@ -25,19 +54,31 @@ function Invoke-NativeProcess {
     $p=New-Object Diagnostics.Process;$p.StartInfo=$info
     try{
         [void]$p.Start()
+        $outTask=$p.StandardOutput.ReadToEndAsync()
         $errTask=$p.StandardError.ReadToEndAsync()
-        $out=$p.StandardOutput.ReadToEnd();$p.WaitForExit()
-        return [pscustomobject]@{ExitCode=$p.ExitCode;Output=$out;Error=$errTask.Result}
-    }finally{$p.Dispose()}
+        if($TimeoutSeconds -gt 0){
+            if(-not $p.WaitForExit($TimeoutSeconds*1000)){
+                Stop-NativeProcessTree -Process $p
+                throw [TimeoutException]::new("Process '$FilePath' timed out after $TimeoutSeconds s.")
+            }
+            $p.WaitForExit()
+        }else{
+            $p.WaitForExit()
+        }
+        return [pscustomobject]@{ExitCode=$p.ExitCode;Output=$outTask.GetAwaiter().GetResult();Error=$errTask.GetAwaiter().GetResult()}
+    }finally{
+        try{if(-not $p.HasExited){Stop-NativeProcessTree -Process $p}}catch{}
+        $p.Dispose()
+    }
 }
 
 function Invoke-Git {
     # git with the repository pinned via -C and UTF-8/unquoted paths; throws unless -AllowFailure.
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$RepositoryPath,[Parameter(Mandatory)][string[]]$Arguments,[switch]$AllowFailure)
+    param([Parameter(Mandatory)][string]$RepositoryPath,[Parameter(Mandatory)][string[]]$Arguments,[switch]$AllowFailure,[int]$TimeoutSeconds=120)
     $all=@('-C',$RepositoryPath,'-c','core.quotepath=false','-c','i18n.commitEncoding=UTF-8','-c','i18n.logOutputEncoding=UTF-8')+$Arguments
-    $r=Invoke-NativeProcess -FilePath 'git' -Arguments $all
+    $r=Invoke-NativeProcess -FilePath 'git' -Arguments $all -TimeoutSeconds $TimeoutSeconds
     if($r.ExitCode -ne 0 -and -not $AllowFailure){throw ('git '+($Arguments -join ' ')+' failed ('+$r.ExitCode+'): '+$r.Error.Trim())}
     return $r
 }
-Export-ModuleMember -Function ConvertTo-NativeArgumentString,Invoke-NativeProcess,Invoke-Git
+Export-ModuleMember -Function ConvertTo-NativeArgumentString,Stop-NativeProcessTree,Invoke-NativeProcess,Invoke-Git

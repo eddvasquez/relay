@@ -458,7 +458,7 @@ Test 'legacy eddvasquez/agent-ops-core identity migrates cleanly to eddvasquez/r
         $psi=New-Object Diagnostics.ProcessStartInfo
         $psi.FileName='git';$psi.Arguments=(($a|ForEach-Object {if($_ -match '\s'){'"'+$_+'"'}else{$_}}) -join ' ')
         $psi.UseShellExecute=$false;$psi.RedirectStandardOutput=$true;$psi.RedirectStandardError=$true;$psi.CreateNoWindow=$true
-        $p=[Diagnostics.Process]::Start($psi);$o=$p.StandardOutput.ReadToEnd();$p.WaitForExit()
+        $p=[Diagnostics.Process]::Start($psi);$et=$p.StandardError.ReadToEndAsync();$o=$p.StandardOutput.ReadToEnd();if(-not $p.WaitForExit(30000)){try{$p.Kill()}catch{};throw 'Git stub timed out'};$null=$et.GetAwaiter().GetResult()
         return [pscustomobject]@{ExitCode=$p.ExitCode;Output=$o}
     }
     $r=Initialize-AgentOpsUpdate -InstallRoot $f.Parameters.InstallRoot -RepoUrl ($canonical+'.git') -StateDir $f.Parameters.StateDir -RuntimeDir $f.Parameters.RuntimeDir -HubDir $f.Parameters.HubDir -Targets $f.Parameters.Targets -WatcherEnabled:$false -Verifier $script:proof -GitRunner $gitStub

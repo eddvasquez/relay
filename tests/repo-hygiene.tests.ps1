@@ -193,5 +193,15 @@ foreach($f in @(Get-ChildItem (Join-Path $source 'scripts') -Filter '*.psm1')){
 }
 if($failures.Count -eq $before){$passed++;Write-Host 'PASS PowerShell modules stay modular (<550 lines) with UpdateState and SkillCatalog extracted'}
 
+# 12. Process wait safety: scripts in scripts/ must not use unbounded WaitForExit() without a timeout guard.
+$before=$failures.Count
+foreach($f in @($tracked|Where-Object {$_ -match '^scripts/.*\.(ps1|psm1)$'})){
+    $text=[IO.File]::ReadAllText((Join-Path $source $f))
+    if($text -match '\.WaitForExit\(\s*\)' -and $text -notmatch '\.WaitForExit\([^)\s]+'){
+        $failures.Add("$f calls unbounded .WaitForExit() without a timeout guard")
+    }
+}
+if($failures.Count -eq $before){$passed++;Write-Host 'PASS scripts/ has no unbounded WaitForExit() without a timeout guard'}
+
 if($failures.Count){$failures|ForEach-Object {Write-Host "FAIL $_"};Write-Host "Repository hygiene: $passed passed, $($failures.Count) failures.";exit 1}
 Write-Host "Repository hygiene: $passed passed."

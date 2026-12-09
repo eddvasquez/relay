@@ -24,7 +24,7 @@ function Hook([string]$harness,$event){
     $p=[Diagnostics.Process]::Start($psi)
     $json=$(if($event -is [string]){$event}else{$event|ConvertTo-Json -Depth 6 -Compress})
     $bytes=$utf8.GetBytes($json);$p.StandardInput.BaseStream.Write($bytes,0,$bytes.Length);$p.StandardInput.Close()
-    $out=$p.StandardOutput.ReadToEnd();$null=$p.StandardError.ReadToEnd();$p.WaitForExit()
+    $et=$p.StandardError.ReadToEndAsync();$out=$p.StandardOutput.ReadToEnd();if(-not $p.WaitForExit(30000)){try{$p.Kill()}catch{};throw 'Hook timed out'};$null=$et.GetAwaiter().GetResult()
     return @{Exit=$p.ExitCode;Out=$out.Trim()}
 }
 
@@ -120,7 +120,7 @@ Test 'the launcher runs the guard of the active release and lets the action thro
         $psi.Arguments='-NoProfile -ExecutionPolicy Bypass -File "'+$launcher+'" -Hook secret-guard -Harness claude'
         $psi.UseShellExecute=$false;$psi.CreateNoWindow=$true;$psi.RedirectStandardInput=$true;$psi.RedirectStandardOutput=$true;$psi.RedirectStandardError=$true
         $psi.StandardOutputEncoding=New-Object Text.UTF8Encoding($false);$psi.EnvironmentVariables['AGENT_OPS_STATE_DIR']=$stateDir
-        $p=[Diagnostics.Process]::Start($psi);$p.StandardInput.Write($json);$p.StandardInput.Close();$o=$p.StandardOutput.ReadToEnd();$null=$p.StandardError.ReadToEnd();$p.WaitForExit();$o.Trim()}
+        $p=[Diagnostics.Process]::Start($psi);$p.StandardInput.Write($json);$p.StandardInput.Close();$et=$p.StandardError.ReadToEndAsync();$o=$p.StandardOutput.ReadToEnd();if(-not $p.WaitForExit(30000)){try{$p.Kill()}catch{};throw 'Hook timed out'};$null=$et.GetAwaiter().GetResult();$o.Trim()}
     $ev='{"hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{"file_path":"C:\\p\\.env"}}'
     Assert ((& $run $state $ev) -match '"ask"') 'Launcher did not reach the active guard'
     $empty=NewDir 'vacio'
@@ -161,7 +161,7 @@ Test 'the launcher answers ordinary actions itself and only runs the guard, and 
         $psi.Arguments='-NoProfile -ExecutionPolicy Bypass -File "'+$launcher+'" -Hook secret-guard -Harness antigravity'
         $psi.UseShellExecute=$false;$psi.CreateNoWindow=$true;$psi.RedirectStandardInput=$true;$psi.RedirectStandardOutput=$true;$psi.RedirectStandardError=$true
         $psi.StandardOutputEncoding=New-Object Text.UTF8Encoding($false);$psi.EnvironmentVariables['AGENT_OPS_STATE_DIR']=$state
-        $p=[Diagnostics.Process]::Start($psi);$p.StandardInput.Write($json);$p.StandardInput.Close();$o=$p.StandardOutput.ReadToEnd();$null=$p.StandardError.ReadToEnd();$p.WaitForExit();$o.Trim()}
+        $p=[Diagnostics.Process]::Start($psi);$p.StandardInput.Write($json);$p.StandardInput.Close();$et=$p.StandardError.ReadToEndAsync();$o=$p.StandardOutput.ReadToEnd();if(-not $p.WaitForExit(30000)){try{$p.Kill()}catch{};throw 'Hook timed out'};$null=$et.GetAwaiter().GetResult();$o.Trim()}
     $plain=& $run '{"toolCall":{"name":"view_file","args":{"AbsolutePath":"C:\\p\\README.md"}}}'
     Assert ($plain -eq '{"decision":"allow"}' -and -not (Test-Path $marker)) "Ordinary action reached the guard: $plain"
     $secret=& $run '{"toolCall":{"name":"view_file","args":{"AbsolutePath":"C:\\p\\.env"}}}'
@@ -224,7 +224,7 @@ Test 'Codex: a permission request that names a credential is denied with an expl
         $psi.Arguments='-NoProfile -ExecutionPolicy Bypass -File "'+(Join-Path $source 'scripts/permission-request-hook.ps1')+'" -Harness codex'
         $psi.UseShellExecute=$false;$psi.CreateNoWindow=$true;$psi.RedirectStandardInput=$true;$psi.RedirectStandardOutput=$true;$psi.RedirectStandardError=$true;$psi.StandardOutputEncoding=$utf8
         $p=[Diagnostics.Process]::Start($psi);$b=$utf8.GetBytes($json);$p.StandardInput.BaseStream.Write($b,0,$b.Length);$p.StandardInput.Close()
-        $o=$p.StandardOutput.ReadToEnd();$null=$p.StandardError.ReadToEnd();$p.WaitForExit();@{Exit=$p.ExitCode;Out=$o.Trim()}}
+        $et=$p.StandardError.ReadToEndAsync();$o=$p.StandardOutput.ReadToEnd();if(-not $p.WaitForExit(30000)){try{$p.Kill()}catch{};throw 'Hook timed out'};$null=$et.GetAwaiter().GetResult();@{Exit=$p.ExitCode;Out=$o.Trim()}}
     $r=& $run '{"hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{"command":"cat ~/.ssh/id_rsa","description":"needs to run outside the sandbox"}}'
     $j=$r.Out|ConvertFrom-Json
     Assert ($r.Exit -eq 0 -and $j.hookSpecificOutput.hookEventName -eq 'PermissionRequest' -and $j.hookSpecificOutput.decision.behavior -eq 'deny' -and $j.hookSpecificOutput.decision.message -match 'credenciales') "deny: $($r.Out)"

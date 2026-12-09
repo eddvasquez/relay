@@ -4,6 +4,7 @@
 # what to remove is decided by the user in that project's own session (R-006).
 Import-Module (Join-Path $PSScriptRoot 'NativeProcess.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'HarnessRadar.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'ProcessHygiene.psm1') -Force
 $script:scratchDirs=@('scratch','tmp','.tmp')
 $script:scratchDays=7
 $script:governance=@('AGENTS.md','.context','CHANGELOG.md','VERSION','docs/CHANGELOG.md','docs/VERSION')
@@ -101,6 +102,13 @@ function Get-AgentOpsProjectHygiene {
             if($refs.Count -gt $CodexRefsThreshold){
                 $res.Findings+=Ph-Finding 'codex-turn-diffs' "Hay $($refs.Count) referencias internas de Codex acumuladas en el repositorio (refs/codex/turn-diffs)." 'Si ya no las necesitas, puedes limpiarlas en este proyecto (por ejemplo con git update-ref -d).' @('.git/refs/codex/turn-diffs')
             }
+        }
+
+        # 6. Stale or orphaned Relay background processes (read-only).
+        $staleProcs=Get-AgentOpsStaleProcesses -ProjectPath $root
+        if($staleProcs.Code -eq 0 -and @($staleProcs.Stale).Count -gt 0){
+            $pids=@($staleProcs.Stale|ForEach-Object {"PID $($_.ProcessId) ($($_.Reason))"})
+            $res.Findings+=Ph-Finding 'stale-processes' "Hay $(Ph-Count @($staleProcs.Stale).Count 'proceso zombi de Relay' 'procesos zombis de Relay') en segundo plano: $($pids -join ', ')." 'Ejecuta scripts/cleanup-processes.ps1 -Apply para cerrarlos sin afectar tus programas activos.' @('scripts/cleanup-processes.ps1')
         }
         if(@($res.Findings).Count){$res.Status='FINDINGS';$res.Lines=@($res.Findings|ForEach-Object {"Higiene del proyecto: $($_.Message)"})}
     }catch{$res.Code=1;$res.Status='FAILED';$res.Issues=@($_.Exception.Message)}

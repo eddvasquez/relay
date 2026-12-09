@@ -7,6 +7,7 @@ $script:core=@('dev-systematic-debugging','dev-tdd','ops-git-worktrees','ops-pro
 # Local channel Git calls read a repository on this PC (no network): a loaded machine can take more than 5 s to start Git.
 $script:localGit=60
 Import-Module (Join-Path $PSScriptRoot 'UpdateState.psm1') -Force -DisableNameChecking
+Import-Module (Join-Path $PSScriptRoot 'NativeProcess.psm1') -Force
 function Up-GitBlobHash($path){
     $stream=[IO.File]::Open($path,'Open','Read','Read')
     $sha=[Security.Cryptography.SHA1]::Create()
@@ -244,6 +245,14 @@ function Up-WorkerAlive($worker){
         try{return $p.StartTime.ToUniversalTime().Ticks -eq $expected.ToUniversalTime().Ticks}finally{$p.Dispose()}
     }catch{return $false}
 }
+function Up-WorkerTimedOut($worker,[int]$maxMinutes=10){
+    if(-not $worker.Count){return $false}
+    $raw=if($worker.ContainsKey('StartedAtUtc') -and $worker.StartedAtUtc){$worker.StartedAtUtc}elseif($worker.ContainsKey('StartedUtc') -and $worker.StartedUtc){$worker.StartedUtc}else{return $false}
+    try{
+        $started=if($raw -is [datetime]){$raw.ToUniversalTime()}else{[datetime]::Parse([string]$raw,[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::RoundtripKind).ToUniversalTime()}
+        return ([datetime]::UtcNow-$started).TotalMinutes -ge $maxMinutes
+    }catch{return $false}
+}
 function Up-LaunchWorker($s,$configPath){
     $workerScript=Up-Child $s.Config.InstallRoot 'scripts/update-worker.ps1'
     if(-not [IO.File]::Exists($workerScript)){throw 'Bootstrap worker missing; rerun the installer.'}
@@ -253,7 +262,7 @@ function Up-LaunchWorker($s,$configPath){
     $exe=Join-Path $env:WINDIR 'System32/WindowsPowerShell/v1.0/powershell.exe'
     $arguments=Up-Arguments @('-NoProfile','-NonInteractive','-WindowStyle','Hidden','-ExecutionPolicy','Bypass','-File',$workerScript,'-ConfigPath',$configPath,'-CandidateSha',$s.Candidate.Sha,'-SessionId',$s.Candidate.SessionId)
     $process=Start-Process -FilePath $exe -ArgumentList $arguments -WindowStyle Hidden -RedirectStandardOutput $out -RedirectStandardError $err -PassThru
-    try{$s.Candidate.Worker=@{Id=$process.Id;StartedUtc=$process.StartTime.ToUniversalTime().ToString('o');Output=$out;Error=$err}}finally{$process.Dispose()}
+    try{$s.Candidate.Worker=@{Id=$process.Id;StartedUtc=$process.StartTime.ToUniversalTime().ToString('o');StartedAtUtc=[datetime]::UtcNow.ToString('o');Output=$out;Error=$err}}finally{$process.Dispose()}
     Up-Save $s
     return $s.Candidate.Worker.Id
 }
@@ -348,7 +357,10 @@ function Invoke-AgentOpsUpdate {
             # A delayed child cannot grant consent or replace a newer decision.
             return [pscustomobject](Up-Result $s 'WORKER_CANCELLED')
         }
-        if($s.Candidate.Count -and $s.Candidate.Status -eq 'PREPARING' -and -not $Worker -and -not (Up-WorkerAlive $s.Candidate.Worker)){$s.Candidate.Status='FAILED';$s.Candidate.Approved=$false;$s.LastError='Preparation worker stopped; active release preserved.';Up-Save $s}
+        if($s.Candidate.Count -and $s.Candidate.Status -eq 'PREPARING' -and -not $Worker -and (-not (Up-WorkerAlive $s.Candidate.Worker) -or (Up-WorkerTimedOut $s.Candidate.Worker))){
+            if(Up-WorkerAlive $s.Candidate.Worker){try{Stop-NativeProcessTree -ProcessId ([int]$s.Candidate.Worker.Id)}catch{}}
+            $s.Candidate.Status='FAILED';$s.Candidate.Approved=$false;$s.LastError='Preparation worker stopped or timed out; active release preserved.';Up-Save $s
+        }
         if($Action -eq 'Check'){
             if($s.Candidate.Count -and $s.Candidate.Status -eq 'PREPARING'){$r=Up-Result $s 'PREPARING';$r.SessionId=$SessionId;return [pscustomobject]$r}
             if($BeginSession -and $s.Candidate.Count -and $s.Candidate.Status -eq 'READY' -and $s.Candidate.Approved -and $s.Candidate.SessionId -ne $SessionId){

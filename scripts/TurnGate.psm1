@@ -25,12 +25,16 @@ function Tg-Alive($mark){
 }
 function Get-AgentOpsActiveTestRun {
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$ProjectPath,[string]$Fingerprint='')
+    param([Parameter(Mandatory)][string]$ProjectPath,[string]$Fingerprint='',[int]$MaxAgeMinutes=45)
     $dir=Tg-RunsDir $ProjectPath;if(-not [IO.Directory]::Exists($dir)){return $null}
     $found=$null
     foreach($f in @(Get-ChildItem -LiteralPath $dir -Filter '*.json' -ErrorAction SilentlyContinue)){
         $m=$null;try{$m=[IO.File]::ReadAllText($f.FullName)|ConvertFrom-Json}catch{}
-        if(-not $m -or -not (Tg-Alive $m)){Remove-Item -LiteralPath $f.FullName -Force -ErrorAction SilentlyContinue;continue}
+        $expired=$false
+        if($m -and $MaxAgeMinutes -gt 0 -and $m.PSObject.Properties['StartedUtc'] -and $m.StartedUtc){
+            try{$started=[datetime]::Parse([string]$m.StartedUtc,[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::RoundtripKind);if(([datetime]::UtcNow-$started).TotalMinutes -gt $MaxAgeMinutes){$expired=$true}}catch{}
+        }
+        if(-not $m -or $expired -or -not (Tg-Alive $m)){Remove-Item -LiteralPath $f.FullName -Force -ErrorAction SilentlyContinue;continue}
         if((-not $Fingerprint -or [string]$m.Fingerprint -eq $Fingerprint) -and -not $found){$found=$m}
     }
     return $found
@@ -155,7 +159,7 @@ function Tg-RemoveSnapshot([string]$root,[string]$dir){
     }
     $null=Invoke-Git $root @('worktree','prune') -AllowFailure
 }
-function Tg-SnapshotRun([string]$projectPath,[string[]]$suites,[int]$parallel,[bool]$changed){
+function Tg-SnapshotRun([string]$projectPath,[string[]]$suites,[int]$parallel,[bool]$changed,[int]$suiteTimeoutSeconds=600){
     $res=[ordered]@{Code=1;Status='RED';Fingerprint=$null;Results=@();Evidence=$null;Issues=@();Snapshot=$null}
     $root=(Resolve-Path -LiteralPath $projectPath).Path;$mark=$null
     $dir=Join-Path ([IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\')) ('aoc-snapshot-'+[guid]::NewGuid().ToString('N').Substring(0,12))
@@ -178,7 +182,7 @@ function Tg-SnapshotRun([string]$projectPath,[string[]]$suites,[int]$parallel,[b
         if([IO.File]::Exists($ev)){$dest=Tg-Evidence $dir;[IO.Directory]::CreateDirectory((Split-Path $dest))|Out-Null;[IO.File]::Copy($ev,$dest,$true)}
         if((Get-AgentOpsCodeFingerprint -ProjectPath $dir).Fingerprint -ne $before.Fingerprint){throw 'La copia no reproduce el estado actual; ejecuta sin -Snapshot.'}
         $res.Snapshot=$dir
-        $run=Invoke-AgentOpsTestRun -ProjectPath $dir -Suites $suites -Parallel $parallel -Changed:$changed
+        $run=Invoke-AgentOpsTestRun -ProjectPath $dir -Suites $suites -Parallel $parallel -Changed:$changed -SuiteTimeoutSeconds $suiteTimeoutSeconds
         foreach($k in 'Code','Status','Results','Issues'){$res[$k]=$run.$k}
         if($run.Code -eq 0 -and $run.Evidence){
             $dest=Tg-Evidence $root;[IO.Directory]::CreateDirectory((Split-Path $dest))|Out-Null
@@ -190,8 +194,8 @@ function Tg-SnapshotRun([string]$projectPath,[string[]]$suites,[int]$parallel,[b
 }
 function Invoke-AgentOpsTestRun {
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$ProjectPath,[string[]]$Suites=@(),[int]$Parallel=1,[switch]$Changed,[switch]$Snapshot)
-    if($Snapshot){return (Tg-SnapshotRun $ProjectPath $Suites $Parallel ([bool]$Changed))}
+    param([Parameter(Mandatory)][string]$ProjectPath,[string[]]$Suites=@(),[int]$Parallel=1,[switch]$Changed,[switch]$Snapshot,[int]$SuiteTimeoutSeconds=600)
+    if($Snapshot){return (Tg-SnapshotRun $ProjectPath $Suites $Parallel ([bool]$Changed) $SuiteTimeoutSeconds)}
     $res=[ordered]@{Code=1;Status='RED';Fingerprint=$null;Results=@();Evidence=$null;Issues=@()}
     $runDir=Join-Path ([IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\')) ('aoc-run-'+[guid]::NewGuid().ToString('N').Substring(0,12))
     $runMark=$null
@@ -225,10 +229,20 @@ function Invoke-AgentOpsTestRun {
                 $arguments=@('-NoProfile','-ExecutionPolicy','Bypass','-File',"`"$($job.File)`"");if($job.Shard){$arguments+=@('-Shard',$job.Shard)}
                 $proc=Start-Process -FilePath $engine -ArgumentList $arguments -RedirectStandardOutput $out -RedirectStandardError $err -NoNewWindow -PassThru
                 $null=$proc.Handle  # keeps the exit code available after the process ends
-                $running+=@([pscustomobject]@{Job=$job;Process=$proc;Out=$out})
+                $running+=@([pscustomobject]@{Job=$job;Process=$proc;Out=$out;StartedAt=[datetime]::UtcNow})
             }
             $finished=@($running|Where-Object {$_.Process.HasExited})
-            if(-not $finished.Count){$null=$running[0].Process.WaitForExit(250);continue}
+            $timedOut=@()
+            if($SuiteTimeoutSeconds -gt 0){
+                $now=[datetime]::UtcNow
+                $timedOut=@($running|Where-Object {$finished -notcontains $_ -and ($now-$_.StartedAt).TotalSeconds -ge $SuiteTimeoutSeconds})
+            }
+            if(-not $finished.Count -and -not $timedOut.Count){$null=$running[0].Process.WaitForExit(250);continue}
+            foreach($r in $timedOut){
+                Stop-NativeProcessTree -Process $r.Process
+                [void]$parts[$r.Job.Suite].Add([pscustomobject]@{Exit=124;Summary="FAIL (TIMEOUT: ${SuiteTimeoutSeconds}s)";Shard=$r.Job.Shard;Failures=@("FAIL (TIMEOUT: $($r.Job.Suite) exceeded ${SuiteTimeoutSeconds}s)")})
+                $r.Process.Dispose()
+            }
             foreach($r in $finished){
                 $r.Process.WaitForExit()
                 $lines=@([IO.File]::ReadAllLines($r.Out)|Where-Object {$_.Trim()})
@@ -237,7 +251,8 @@ function Invoke-AgentOpsTestRun {
                 [void]$parts[$r.Job.Suite].Add([pscustomobject]@{Exit=$r.Process.ExitCode;Summary=$(if($lines.Count){$lines[-1].Trim()}else{''});Shard=$r.Job.Shard;Failures=$fails})
                 $r.Process.Dispose()
             }
-            $running=@($running|Where-Object {$finished -notcontains $_})
+            $done=@($finished)+@($timedOut)
+            $running=@($running|Where-Object {$done -notcontains $_})
         }
         $res.Results=@($names|ForEach-Object {
             $p=@($parts[$_]|Sort-Object Shard)
@@ -259,7 +274,11 @@ function Invoke-AgentOpsTestRun {
         [IO.File]::WriteAllText($path,($evidence|ConvertTo-Json -Depth 8),(New-Object Text.UTF8Encoding($false)))
         $res.Code=0;$res.Status='GREEN';$res.Evidence=$path
     }catch{$res.Issues=@($_.Exception.Message)}
-    finally{if([IO.Directory]::Exists($runDir)){Remove-Item -LiteralPath $runDir -Recurse -Force -ErrorAction SilentlyContinue};if($runMark){Remove-Item -LiteralPath $runMark -Force -ErrorAction SilentlyContinue}}
+    finally{
+        foreach($r in @($running)){if($r -and $r.Process){try{Stop-NativeProcessTree -Process $r.Process}catch{};try{$r.Process.Dispose()}catch{}}}
+        if([IO.Directory]::Exists($runDir)){Remove-Item -LiteralPath $runDir -Recurse -Force -ErrorAction SilentlyContinue}
+        if($runMark){Remove-Item -LiteralPath $runMark -Force -ErrorAction SilentlyContinue}
+    }
     return [pscustomobject]$res
 }
 function Tg-Counter([string]$stateDir,[string]$sessionId){

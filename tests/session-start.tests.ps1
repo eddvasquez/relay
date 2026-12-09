@@ -51,7 +51,7 @@ function Hook([string]$harness,[string]$json,[string]$stateDir){
     if($stateDir){$psi.EnvironmentVariables['AGENT_OPS_STATE_DIR']=$stateDir}
     $p=[Diagnostics.Process]::Start($psi)
     $bytes=$utf8.GetBytes($json);$p.StandardInput.BaseStream.Write($bytes,0,$bytes.Length);$p.StandardInput.Close()
-    $out=$p.StandardOutput.ReadToEnd();$null=$p.StandardError.ReadToEnd();$p.WaitForExit()
+    $et=$p.StandardError.ReadToEndAsync();$out=$p.StandardOutput.ReadToEnd();if(-not $p.WaitForExit(30000)){try{$p.Kill()}catch{};throw 'Hook timed out'};$null=$et.GetAwaiter().GetResult()
     return @{Exit=$p.ExitCode;Out=$out.Trim()}
 }
 function Event([string]$harness,[string]$dir,[string]$sourceName='startup'){
@@ -153,7 +153,7 @@ Test 'through the installed launcher the hook of the active release answers' {
     $psi.UseShellExecute=$false;$psi.CreateNoWindow=$true;$psi.RedirectStandardInput=$true;$psi.RedirectStandardOutput=$true;$psi.RedirectStandardError=$true
     $psi.StandardOutputEncoding=$utf8;$psi.EnvironmentVariables['AGENT_OPS_STATE_DIR']=$s
     $pr=[Diagnostics.Process]::Start($psi);$b=$utf8.GetBytes((Event 'claude' $p));$pr.StandardInput.BaseStream.Write($b,0,$b.Length);$pr.StandardInput.Close()
-    $o=$pr.StandardOutput.ReadToEnd();$null=$pr.StandardError.ReadToEnd();$pr.WaitForExit()
+    $et=$pr.StandardError.ReadToEndAsync();$o=$pr.StandardOutput.ReadToEnd();if(-not $pr.WaitForExit(30000)){try{$pr.Kill()}catch{};throw 'Hook timed out'};$null=$et.GetAwaiter().GetResult()
     Assert (($o|ConvertFrom-Json).hookSpecificOutput.additionalContext -match 'MODO ENTRADA') "Launcher output: $o"
 }
 function PreCompact([string]$json){
@@ -165,7 +165,7 @@ function PreCompact([string]$json){
     $psi.StandardOutputEncoding=$utf8
     $p=[Diagnostics.Process]::Start($psi)
     $bytes=$utf8.GetBytes($json);$p.StandardInput.BaseStream.Write($bytes,0,$bytes.Length);$p.StandardInput.Close()
-    $out=$p.StandardOutput.ReadToEnd();$null=$p.StandardError.ReadToEnd();$p.WaitForExit()
+    $et=$p.StandardError.ReadToEndAsync();$out=$p.StandardOutput.ReadToEnd();if(-not $p.WaitForExit(30000)){try{$p.Kill()}catch{};throw 'Hook timed out'};$null=$et.GetAwaiter().GetResult()
     return @{Exit=$p.ExitCode;Out=$out.Trim()}
 }
 Test 'before a compaction the summary is told to keep the user''s words, the rules, the plan and the unsaved files' {

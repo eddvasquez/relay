@@ -109,7 +109,7 @@ Test 'the subagent hook never loops and fails open' {
         $psi.Arguments='-NoProfile -ExecutionPolicy Bypass -File "'+(Join-Path $source 'scripts/subagent-stop-hook.ps1')+'" -Harness claude'
         $psi.UseShellExecute=$false;$psi.CreateNoWindow=$true;$psi.RedirectStandardInput=$true;$psi.RedirectStandardOutput=$true;$psi.RedirectStandardError=$true;$psi.StandardOutputEncoding=$utf8
         $pr=[Diagnostics.Process]::Start($psi);$b=$utf8.GetBytes($json);$pr.StandardInput.BaseStream.Write($b,0,$b.Length);$pr.StandardInput.Close()
-        $o=$pr.StandardOutput.ReadToEnd();$null=$pr.StandardError.ReadToEnd();$pr.WaitForExit();@{Exit=$pr.ExitCode;Out=$o.Trim()}}
+        $et=$pr.StandardError.ReadToEndAsync();$o=$pr.StandardOutput.ReadToEnd();if(-not $pr.WaitForExit(30000)){try{$pr.Kill()}catch{};throw 'Hook timed out'};$null=$et.GetAwaiter().GetResult();@{Exit=$pr.ExitCode;Out=$o.Trim()}}
     $r=& $run (@{hook_event_name='SubagentStop';cwd=$p;agent_id='a1';agent_type='general-purpose';stop_hook_active=$false}|ConvertTo-Json -Compress)
     Assert ($r.Exit -eq 0 -and ($r.Out|ConvertFrom-Json).decision -eq 'block') "first stop: $($r.Out)"
     $r=& $run (@{hook_event_name='SubagentStop';cwd=$p;agent_id='a1';agent_type='general-purpose';stop_hook_active=$true}|ConvertTo-Json -Compress)

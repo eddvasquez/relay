@@ -39,7 +39,7 @@ function Hook([string]$harness,[string]$json,[string]$stateDir){
     $psi.EnvironmentVariables['AGENT_OPS_STATE_DIR']=$stateDir
     $p=[Diagnostics.Process]::Start($psi)
     $p.StandardInput.Write($json);$p.StandardInput.Close()
-    $out=$p.StandardOutput.ReadToEnd();$null=$p.StandardError.ReadToEnd();$p.WaitForExit()
+    $et=$p.StandardError.ReadToEndAsync();$out=$p.StandardOutput.ReadToEnd();if(-not $p.WaitForExit(30000)){try{$p.Kill()}catch{};throw 'Hook timed out'};$null=$et.GetAwaiter().GetResult()
     return @{Exit=$p.ExitCode;Out=$out.Trim()}
 }
 Test 'without code changes the turn may end' {

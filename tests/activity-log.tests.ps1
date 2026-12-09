@@ -71,7 +71,7 @@ Test 'the hook answers Antigravity at once with {} and never fails the action' {
         $psi.UseShellExecute=$false;$psi.CreateNoWindow=$true;$psi.RedirectStandardInput=$true;$psi.RedirectStandardOutput=$true;$psi.RedirectStandardError=$true
         $psi.StandardOutputEncoding=$utf8;$psi.EnvironmentVariables['AGENT_OPS_STATE_DIR']=$s
         $pr=[Diagnostics.Process]::Start($psi);$b=$utf8.GetBytes($json);$pr.StandardInput.BaseStream.Write($b,0,$b.Length);$pr.StandardInput.Close()
-        $o=$pr.StandardOutput.ReadToEnd();$null=$pr.StandardError.ReadToEnd();$pr.WaitForExit();@{Exit=$pr.ExitCode;Out=$o.Trim()}}
+        $et=$pr.StandardError.ReadToEndAsync();$o=$pr.StandardOutput.ReadToEnd();if(-not $pr.WaitForExit(30000)){try{$pr.Kill()}catch{};throw 'Hook timed out'};$null=$et.GetAwaiter().GetResult();@{Exit=$pr.ExitCode;Out=$o.Trim()}}
     $r=& $run 'antigravity' (@{workspacePaths=@($p);toolCall=@{name='write_to_file';args=@{TargetFile=(Join-Path $p 'x.md')}}}|ConvertTo-Json -Compress -Depth 5)
     Assert ($r.Exit -eq 0 -and $r.Out -eq '{}') "antigravity: $($r.Out)"
     $r=& $run 'claude' '{roto';Assert ($r.Exit -eq 0 -and -not $r.Out) "claude broken event: $($r.Out)"
@@ -127,7 +127,7 @@ Test 'post-tool-hook injects R-018 additionalContext for Antigravity when a test
         $psi.UseShellExecute=$false;$psi.CreateNoWindow=$true;$psi.RedirectStandardInput=$true;$psi.RedirectStandardOutput=$true;$psi.RedirectStandardError=$true
         $psi.StandardOutputEncoding=$utf8;$psi.EnvironmentVariables['AGENT_OPS_STATE_DIR']=$s
         $pr=[Diagnostics.Process]::Start($psi);$b=$utf8.GetBytes($json);$pr.StandardInput.BaseStream.Write($b,0,$b.Length);$pr.StandardInput.Close()
-        $o=$pr.StandardOutput.ReadToEnd();$null=$pr.StandardError.ReadToEnd();$pr.WaitForExit();@{Exit=$pr.ExitCode;Out=$o.Trim()}}
+        $et=$pr.StandardError.ReadToEndAsync();$o=$pr.StandardOutput.ReadToEnd();if(-not $pr.WaitForExit(30000)){try{$pr.Kill()}catch{};throw 'Hook timed out'};$null=$et.GetAwaiter().GetResult();@{Exit=$pr.ExitCode;Out=$o.Trim()}}
     $me=Get-Process -Id $PID
     [IO.Directory]::CreateDirectory((Join-Path $p '.context/test-runs'))|Out-Null
     [IO.File]::WriteAllText((Join-Path $p ".context/test-runs/$PID.json"),(@{Fingerprint='abc';Pid=$PID;ProcessStart=$me.StartTime.ToUniversalTime().Ticks;StartedUtc=[datetime]::UtcNow.ToString('o');Edition='Desktop'}|ConvertTo-Json),$utf8)
@@ -151,7 +151,7 @@ Test 'Skill tool in Claude is matched in SessionStart and post-tool-hook logs us
     $psi.EnvironmentVariables['AGENT_OPS_STATE_DIR']=$s;$psi.EnvironmentVariables['AGENT_OPS_HUB_DIR']=$hub
     $pr=[Diagnostics.Process]::Start($psi)
     $ev=(@{cwd=$p;session_id='s-skill';tool_name='Skill';tool_input=@{skill='dev-tdd'}}|ConvertTo-Json -Compress)
-    $b=$utf8.GetBytes($ev);$pr.StandardInput.BaseStream.Write($b,0,$b.Length);$pr.StandardInput.Close();$pr.WaitForExit()
+    $b=$utf8.GetBytes($ev);$pr.StandardInput.BaseStream.Write($b,0,$b.Length);$pr.StandardInput.Close();$ot=$pr.StandardOutput.ReadToEndAsync();$et=$pr.StandardError.ReadToEndAsync();if(-not $pr.WaitForExit(30000)){try{$pr.Kill()}catch{};throw 'Hook timed out'};$null=$ot.GetAwaiter().GetResult();$null=$et.GetAwaiter().GetResult()
     Assert ($pr.ExitCode -eq 0 -and @(Lines $s $p).Count -eq 0) 'Skill call polluted activity log'
     Assert (Test-Path (Join-Path $hub 'proposals/usage.jsonl')) 'Skill usage was not logged to hub usage.jsonl'
 }

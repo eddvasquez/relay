@@ -146,7 +146,7 @@ Test 'DeferProjectInit persists per-project opt-out and plugin-bootstrap-hook gu
     $psi.UseShellExecute=$false;$psi.CreateNoWindow=$true;$psi.RedirectStandardInput=$true;$psi.RedirectStandardOutput=$true;$psi.RedirectStandardError=$true
     $psi.StandardOutputEncoding=$utf8;$psi.EnvironmentVariables['AGENT_OPS_STATE_DIR']=(Join-Path $script:base 'empty-state')
     $pr=[Diagnostics.Process]::Start($psi);$b=$utf8.GetBytes((@{cwd=$script:base;source='startup'}|ConvertTo-Json -Compress));$pr.StandardInput.BaseStream.Write($b,0,$b.Length);$pr.StandardInput.Close()
-    $out=$pr.StandardOutput.ReadToEnd();$null=$pr.StandardError.ReadToEnd();$pr.WaitForExit()
+    $et=$pr.StandardError.ReadToEndAsync();$out=$pr.StandardOutput.ReadToEnd();if(-not $pr.WaitForExit(30000)){try{$pr.Kill()}catch{};throw 'Hook timed out'};$null=$et.GetAwaiter().GetResult()
     Assert ($pr.ExitCode -eq 0 -and $out -match 'additionalContext' -and $out -match 'install\.ps1') "Bootstrap hook output: $out"
 }
 Write-Host "Integrations: $script:passed passed, $script:failed failed. Fixtures: $script:base"
