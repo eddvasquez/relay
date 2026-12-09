@@ -30,6 +30,7 @@ function Up-Arguments([string[]]$values){
     return ($quoted -join ' ')
 }
 function Up-Git([string[]]$arguments,[double]$seconds=5,$runner=$null){
+    if($env:GIT_SSL_CAINFO -and [IO.File]::Exists($env:GIT_SSL_CAINFO) -and ($arguments -join ' ') -notmatch 'http\.sslBackend'){$arguments=@('-c','http.sslBackend=openssl')+$arguments}
     if($runner){return (& $runner $arguments $seconds)}
     if($seconds -le 0){throw [TimeoutException]::new('Git time budget exhausted.')}
     $info=New-Object Diagnostics.ProcessStartInfo

@@ -72,13 +72,20 @@ function Invoke-NativeProcess {
     }
 }
 
+function Get-GitSslBackendArguments {
+    [CmdletBinding()]
+    param()
+    if($env:GIT_SSL_CAINFO -and [IO.File]::Exists($env:GIT_SSL_CAINFO)){return @('-c','http.sslBackend=openssl')}
+    return @()
+}
+
 function Invoke-Git {
     # git with the repository pinned via -C and UTF-8/unquoted paths; throws unless -AllowFailure.
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$RepositoryPath,[Parameter(Mandatory)][string[]]$Arguments,[switch]$AllowFailure,[int]$TimeoutSeconds=120)
-    $all=@('-C',$RepositoryPath,'-c','core.quotepath=false','-c','i18n.commitEncoding=UTF-8','-c','i18n.logOutputEncoding=UTF-8')+$Arguments
+    $all=@('-C',$RepositoryPath)+(Get-GitSslBackendArguments)+@('-c','core.quotepath=false','-c','i18n.commitEncoding=UTF-8','-c','i18n.logOutputEncoding=UTF-8')+$Arguments
     $r=Invoke-NativeProcess -FilePath 'git' -Arguments $all -TimeoutSeconds $TimeoutSeconds
     if($r.ExitCode -ne 0 -and -not $AllowFailure){throw ('git '+($Arguments -join ' ')+' failed ('+$r.ExitCode+'): '+$r.Error.Trim())}
     return $r
 }
-Export-ModuleMember -Function ConvertTo-NativeArgumentString,Stop-NativeProcessTree,Invoke-NativeProcess,Invoke-Git
+Export-ModuleMember -Function ConvertTo-NativeArgumentString,Stop-NativeProcessTree,Invoke-NativeProcess,Get-GitSslBackendArguments,Invoke-Git

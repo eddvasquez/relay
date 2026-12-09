@@ -177,6 +177,26 @@ Start-Sleep -Seconds 60
     $cliOut=& $engine -NoProfile -ExecutionPolicy Bypass -File (Join-Path $source 'scripts/cleanup-processes.ps1') -ProjectPath $tgRepo | Out-String
     $cliJson=$cliOut|ConvertFrom-Json
     Assert ($LASTEXITCODE -eq 0 -and $cliJson.Code -eq 0) 'cleanup-processes.ps1 returns valid JSON'
+
+    # 9. GIT_SSL_CAINFO triggers -c http.sslBackend=openssl in NativeProcess and UpdateState.
+    Import-Module (Join-Path $source 'scripts/NativeProcess.psm1') -Force
+    Import-Module (Join-Path $source 'scripts/UpdateState.psm1') -Force -DisableNameChecking
+    $fakePem=Join-Path $root 'proxy.pem'
+    [IO.File]::WriteAllText($fakePem,'dummy')
+    $prevCa=$env:GIT_SSL_CAINFO
+    try{
+        $env:GIT_SSL_CAINFO=$fakePem
+        $seenArgs=$null
+        $null=Up-Git @('ls-remote','https://example.com/r.git') 5 {param($a,$s) $script:seenArgs=$a; @{ExitCode=0;Output='';Error=''}}
+        Assert ($seenArgs -contains 'http.sslBackend=openssl') "Up-Git adds http.sslBackend=openssl when GIT_SSL_CAINFO exists (got: $($seenArgs -join ' '))"
+        $npArgs=Get-GitSslBackendArguments
+        Assert ($npArgs -contains 'http.sslBackend=openssl') 'Get-GitSslBackendArguments returns openssl flag when GIT_SSL_CAINFO exists'
+        $env:GIT_SSL_CAINFO=''
+        $npEmpty=Get-GitSslBackendArguments
+        Assert ($npEmpty.Count -eq 0) 'Get-GitSslBackendArguments returns empty when GIT_SSL_CAINFO is unset'
+    }finally{
+        $env:GIT_SSL_CAINFO=$prevCa
+    }
 }finally{
     if(-not $failures.Count){Remove-TestFixtures $root}
 }

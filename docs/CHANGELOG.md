@@ -13,6 +13,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - `tests/repo-hygiene.tests.ps1`: nueva comprobación #12 contra llamadas `.WaitForExit()` sin límite de tiempo en `scripts/`.
 
 ### Fixed
+- `scripts/NativeProcess.psm1` (`Invoke-Git`) y `scripts/UpdateState.psm1` (`Up-Git`): usan `-c http.sslBackend=openssl` cuando existe `GIT_SSL_CAINFO` para respetar certificados de proxy HTTPS sin desactivar la verificación TLS.
 - `tests/process-hygiene.tests.ps1`: anonimiza la ruta mock en la prueba de exclusión de `watch-entry.ps1` y sondea la salida del proceso hijo bajo carga.
 
 ## [3.31.1] - 2026-12-02
