@@ -4,6 +4,7 @@ Cambios relevantes de la skill `ops-session-handoff`. Formato [Keep a Changelog]
 
 ## [Unreleased]
 ### Changed
+- Se quitan los IDs sueltos de reglas del proyecto (`R-014`..`R-018`) de títulos y frases en `SKILL.md` y `references/lenguaje.md`, porque no existen con ese significado en otros proyectos (R-007).
 - Aceptación (R-016, R-017): aclara que «contexto limpio» excluye el historial de la conversación pero exige leer `.context/reglas_proyecto.md`, `.context/projectbrief.md`, `.context/systemPatterns.md`, las fuentes del contrato y `git diff` (si es código), además de distinguir qué corrige el hilo principal frente al rol juez del revisor y añadir la regla de decisión sobre subagentes.
 
 ## [2.15.1] - 2026-11-28

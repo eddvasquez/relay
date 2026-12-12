@@ -88,10 +88,10 @@ La sesión puede terminar sin aviso: por cuota, por contexto o por un cierre. Pa
 - Es barato y no hace commit. Escribe `.context/checkpoint.json`, que viaja en el commit de relevo.
 - Si el arnés muestra la cuota restante y baja de ~10 %, no empieces pasos nuevos. Haz el checkpoint y el **MODO SALIDA MÍNIMO**: `checkpoint.ps1 -Close` y commit de relevo de `.context/`, sin lecciones ni aprendizaje. Quien reciba la sesión completa el resto.
 
-## DURANTE LA SESIÓN: ESPERAS Y TRABAJO EN PARALELO (R-015, R-018)
+## DURANTE LA SESIÓN: ESPERAS Y TRABAJO EN PARALELO
 - **Nunca esperar pasivamente** a que terminen pruebas o tareas en segundo plano (sin importar su duración): en el mismo turno en que se lanzan, avisar **una vez** qué corre y qué queda bloqueado, y ofrecer inmediatamente con botones una o dos tareas concretas para adelantar en paralelo (diseño, pruebas TDD o la siguiente tarea usando `ops-git-worktrees` si toca código), además de «esperamos». Nada de avisos repetidos. Plantilla en `references/lenguaje.md`.
 
-## ACEPTACIÓN: LO PEDIDO, NO OTRA COSA (R-016, R-017)
+## ACEPTACIÓN: LO PEDIDO, NO OTRA COSA
 - Al recibir una solicitud sustancial: `& "$ActivePath/scripts/acceptance.ps1" -Action New -Request <archivo con la petición literal> -Criteria <3-7 criterios verificables> -Invariants <lo que no se toca: promesa, mecanismo, precio, garantía, público, tono, frases; con " | patrón" cuando se pueda> -Sources <brief u oferta>`.
 - Antes de entregar: `-Action Review -Id <id> -Deliverable <rutas>` y que la hoja la complete un revisor en contexto limpio (subagente; sin subagentes, un segundo pase que lee solo la hoja). **Contexto limpio no es contexto ciego al proyecto:** significa sin el historial de la conversación ni del borrador; el revisor debe leer siempre `.context/reglas_proyecto.md`, `.context/projectbrief.md`, `.context/systemPatterns.md` y las fuentes completas declaradas en el contrato (además de `git diff` si es código) antes de juzgar.
 - El revisor juzga y sugiere; nunca reescribe, no crea variantes ni cambia la oferta. Quien aplica las correcciones entre rondas es el hilo principal (con toda la conversación). Si el revisor cree que la estrategia debería cambiar, lo deja en «Observaciones para el usuario» y se pregunta.
@@ -123,5 +123,5 @@ La sesión puede terminar sin aviso: por cuota, por contexto o por un cierre. Pa
    - Después, el relevo: esperar 1 segundo (liberar bloqueos de sincronización cloud) y ejecutar `commit.ps1 -RepositoryPath <proyecto> -Paths .context -Message "chore(relevo): actualizar activeContext y progreso de sesion"`.
    - Si el proyecto cuenta con un repositorio remoto configurado (`origin`), ejecutar `git push` en una llamada aparte, solo si los commits anteriores devolvieron `Code` `0`. Publicar por hitos terminados, no por cada commit.
    - Si el repositorio está en GitHub, no esperar el resultado en primer plano: lanzar `& "$ActivePath/scripts/wait-ci.ps1" -ProjectPath <proyecto>` en segundo plano (avisa una vez: `0` verde, `1` rojo, `2` tiempo agotado, `3` sin red) y seguir; si el arnés no ejecuta en segundo plano, consultarlo una vez al final del turno.
-   - En el repositorio de Agent Ops Core, tras guardar una versión terminada: `& "$ActivePath/scripts/publish-local.ps1" -SourceRepo <repo>` en segundo plano la prueba en las dos versiones de PowerShell y la instala en este PC para todos los proyectos (R-014).
+   - En el repositorio de Agent Ops Core, tras guardar una versión terminada: `& "$ActivePath/scripts/publish-local.ps1" -SourceRepo <repo>` en segundo plano la prueba en las dos versiones de PowerShell y la instala en este PC para todos los proyectos.
 6. *Una vez actualizado activeContext y efectuado el commit, el agente no debe ejecutar código adicional en ese turno.*

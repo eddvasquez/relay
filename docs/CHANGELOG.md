@@ -15,6 +15,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - `scripts/TurnGate.psm1` y `scripts/PreCommitCheck.psm1`: cierran el hueco de R-016 bloqueando contratos `Estado: abierto` aunque no exista `.review.md` en `TurnGate`, y bloqueando commits funcionales (permitiendo commits solo de `.context/`) cuando haya un contrato abierto sin aprobar.
 
 ### Changed
+- `skills/ops-session-handoff`: se quitan los IDs sueltos de reglas del proyecto (`R-014`..`R-018`) de títulos y frases de `SKILL.md` y `references/lenguaje.md` (R-007).
 - `skills/ops-project-init/SKILL.md`: la Fase 1 hace las 4 preguntas iniciales una a una, con opciones y respuesta libre (R-003).
 
 ### Fixed
