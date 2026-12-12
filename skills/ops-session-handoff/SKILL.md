@@ -1,6 +1,6 @@
 ---
 name: ops-session-handoff
-version: 2.15.1
+version: 2.16.0
 description: Protocolo de Recepción (MODO ENTRADA) y Cierre de Turno (MODO SALIDA) con auditoría Git, actualizaciones verificadas al inicio de sesión y mandato anti-racionalización.
 triggers:
   - "ops-session-handoff"

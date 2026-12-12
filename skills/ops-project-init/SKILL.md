@@ -1,6 +1,6 @@
 ---
 name: ops-project-init
-version: 1.2.0
+version: 1.3.0
 description: Inicializa un nuevo proyecto con arquitectura de gobernanza universal, .context/, docs/, AGENTS.md, Git local protegido y validación de respaldo en Google Drive o nube.
 triggers:
   - "ops-project-init"

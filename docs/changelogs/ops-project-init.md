@@ -3,6 +3,8 @@
 Cambios relevantes de la skill `ops-project-init`. Formato [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/), versionado [SemVer](https://semver.org/lang/es/). Archivo de mantenimiento: no se carga al usar la skill.
 
 ## [Unreleased]
+
+## [1.3.0] - 2026-12-12
 ### Changed
 - Fase 1: las 4 preguntas iniciales se hacen como entrevista, una por mensaje y con opciones (la recomendada primero) y respuesta libre, en lugar de un cuestionario en bloque (R-003).
 
