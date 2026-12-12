@@ -12,8 +12,8 @@ triggers:
 
 # Skill: Inicializador de Proyecto con Gobernanza Universal (`ops-project-init`)
 
-## FASE 1: CUESTIONARIO BLOQUEANTE
-Detente y formula ÚNICAMENTE estas 4 preguntas antes de crear archivos o generar código:
+## FASE 1: ENTREVISTA BLOQUEANTE
+Detente y haz ÚNICAMENTE estas 4 preguntas, una por mensaje y cada una con opciones (la recomendada primero) y respuesta libre (R-003), antes de crear archivos o generar código:
 1. **Nombre del proyecto (formato `kebab-case`):**
 2. **Objetivo principal y entregable esperado:**
 3. **Stack o tecnologías clave (A: Ecosistema/Plataformas | B: Entregable Técnico | C: "Por definir"):**

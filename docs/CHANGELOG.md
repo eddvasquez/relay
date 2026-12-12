@@ -14,6 +14,9 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - `scripts/Acceptance.psm1` y `scripts/RulesCheck.psm1`: adjuntan automáticamente `.context/projectbrief.md` y `.context/systemPatterns.md` si existen con contenido real, añaden aviso de lectura en disco para fuentes recortadas (>4000 caracteres) e inspección de `git diff` en repositorios Git, incluyen `Ejemplos rechazados` de reglas activas en la hoja de aceptación y añaden `-ReadOnly` a `Test-AgentOpsAcceptance`.
 - `scripts/TurnGate.psm1` y `scripts/PreCommitCheck.psm1`: cierran el hueco de R-016 bloqueando contratos `Estado: abierto` aunque no exista `.review.md` en `TurnGate`, y bloqueando commits funcionales (permitiendo commits solo de `.context/`) cuando haya un contrato abierto sin aprobar.
 
+### Changed
+- `skills/ops-project-init/SKILL.md`: la Fase 1 hace las 4 preguntas iniciales una a una, con opciones y respuesta libre (R-003).
+
 ### Fixed
 - `scripts/NativeProcess.psm1` (`Invoke-Git`) y `scripts/UpdateState.psm1` (`Up-Git`): usan `-c http.sslBackend=openssl` cuando existe `GIT_SSL_CAINFO` para respetar certificados de proxy HTTPS sin desactivar la verificación TLS.
 - `tests/process-hygiene.tests.ps1`: anonimiza la ruta mock en la prueba de exclusión de `watch-entry.ps1` y sondea la salida del proceso hijo bajo carga.
