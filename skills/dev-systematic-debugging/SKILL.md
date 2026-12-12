@@ -18,6 +18,7 @@ triggers:
 Esta skill gobierna la resolución de cualquier error, fallo en pruebas o comportamiento anómalo del software.
 - **Regla de oro:** Queda terminantemente prohibido el "shotgun debugging" (aplicar parches intuitivos, modificar código a ciegas o cambiar múltiples variables esperando que el fallo desaparezca).
 - **Principio de evidencia:** Todo cambio debe estar fundamentado en una causa física identificada y confirmada mediante reproducción previa.
+- **Sin cadenas de subagentes:** No dividas reproducir → depurar → corregir en subagentes secuenciales. Cada fase depende de los hallazgos de la anterior y el traspaso pierde detalles críticos de la causa raíz.
 
 ---
 

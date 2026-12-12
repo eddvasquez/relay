@@ -117,6 +117,38 @@ Test 'the subagent hook never loops and fails open' {
     $r=& $run '{roto'
     Assert ($r.Exit -eq 0 -and -not $r.Out) "must fail open: $($r.Out)"
 }
+Test 'the review sheet auto-includes project context, rejected examples, full-disk hints for long sources and git diff guidance' {
+    $p=Project
+    & git init -q -b main $p
+    Put $p '.context/reglas_proyecto.md' "# Reglas`n`n### R-001 [prohibido-afirmar] [ámbito: todas] [estado: activa]`n- Regla: No prometer financiación.`n- Ejemplo: `"Te ayudamos con el crédito`"`n"|Out-Null
+    Put $p '.context/projectbrief.md' "# Project Brief: Residencial Norte`nVenta de lotes residenciales."|Out-Null
+    Put $p '.context/systemPatterns.md' "# System Patterns`nTono directo y sobrio."|Out-Null
+    $longSource=('Oferta detallada ' * 320)
+    Put $p 'docs/oferta-larga.md' $longSource|Out-Null
+    $c=New-AgentOpsAcceptance -ProjectPath $p -Request 'Redacta la sección final.' -Criteria @('Mantiene el tono') -Sources @('docs/oferta-larga.md')
+    $d=Put $p 'src/app.js' 'console.log("ok");'
+    $r=New-AgentOpsAcceptanceReview -ProjectPath $p -Id $c.Id -Deliverable @($d)
+    $s=[IO.File]::ReadAllText($r.Sheet)
+    Assert ($s.Contains('Residencial Norte') -and $s.Contains('Tono directo y sobrio')) 'Project brief and systemPatterns must be auto-included'
+    Assert ($s.Contains('Te ayudamos con el crédito')) 'Rejected rule example must reach the acceptance sheet'
+    Assert ($s -match 'lee el archivo completo en disco: docs/oferta-larga\.md') 'Truncated source must name the full file on disk'
+    Assert ($s -match 'git diff') 'Git repos must remind the reviewer to inspect git diff'
+    # Placeholder projectbrief template must not pollute the sheet
+    $p2=Project
+    Put $p2 '.context/projectbrief.md' "# Project Brief: [Nombre del Proyecto]`n- **Objetivo Principal:** [Descripción concisa]"|Out-Null
+    $c2=New-AgentOpsAcceptance -ProjectPath $p2 -Request 'Ajusta texto.' -Criteria @('Claro')
+    $d2=Put $p2 'nota.md' 'Texto claro'
+    $s2=[IO.File]::ReadAllText((New-AgentOpsAcceptanceReview -ProjectPath $p2 -Id $c2.Id -Deliverable @($d2)).Sheet)
+    Assert (-not $s2.Contains('[Nombre del Proyecto]')) 'Unfilled template projectbrief.md must be skipped'
+}
+Test 'Test-AgentOpsAcceptance with -ReadOnly evaluates without mutating contract Estado' {
+    $p=Project;$c=Contract $p;$d=Put $p 'landing/copy.md' "# Método AVE`nInscríbete hoy por 997 USD con garantía de 30 días. [Quiero entrar]"
+    $r=New-AgentOpsAcceptanceReview -ProjectPath $p -Id $c.Id -Deliverable @($d)
+    Mark $r.Sheet @{C1='PASA - "# Método AVE"';C2='PASA - "[Quiero entrar]"';I1='PASA - "997 USD"';I2='PASA - "garantía de 30 días"';I3='PASA - "Inscríbete hoy"'}
+    $ro=Test-AgentOpsAcceptance -ProjectPath $p -Id $c.Id -ReadOnly
+    Assert ($ro.Code -eq 0 -and $ro.Status -eq 'ACCEPTED') ($ro|ConvertTo-Json -Depth 4)
+    Assert ([IO.File]::ReadAllText($c.Path) -match '(?m)^Estado:\s*abierto\b') 'ReadOnly check must not mutate contract Estado'
+}
 Write-Host "Acceptance: $script:passed passed, $script:failed failed. Fixtures: $script:base"
 if(-not $script:failed){Remove-TestFixtures $script:base}
 if($script:failed){exit 1}

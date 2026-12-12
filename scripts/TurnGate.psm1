@@ -40,14 +40,13 @@ function Get-AgentOpsActiveTestRun {
     return $found
 }
 function Tg-RunningFor([string]$root,[string]$fingerprint){Get-AgentOpsActiveTestRun -ProjectPath $root -Fingerprint $fingerprint}
-# Acceptance (R-016): an open contract whose review was started but is not passed keeps the turn open.
+# Acceptance (R-016): an open contract that has not passed review keeps the turn open (even before .review.md exists).
 function Tg-AcceptancePending([string]$root){
     $dir=Join-Path $root '.context/aceptacion';if(-not [IO.Directory]::Exists($dir)){return $null}
     foreach($f in @(Get-ChildItem -LiteralPath $dir -Filter '*.md' -ErrorAction SilentlyContinue|Where-Object {$_.Name -notlike '*.review.md'})){
         $id=$f.BaseName
-        if(-not [IO.File]::Exists((Join-Path $dir "$id.review.md"))){continue}
         if([IO.File]::ReadAllText($f.FullName) -notmatch '(?m)^Estado:\s*abierto\b'){continue}
-        $v=Test-AgentOpsAcceptance -ProjectPath $root -Id $id
+        $v=Test-AgentOpsAcceptance -ProjectPath $root -Id $id -ReadOnly
         if($v.Status -notin @('ACCEPTED','DELIVER_WITH_GAPS')){return $v}
     }
     return $null
@@ -300,7 +299,11 @@ function Test-AgentOpsTurnGate {
         if($returns -ge $script:maxReturns){[IO.File]::Delete($counter);$res.Status='UNVERIFIED';$res.Reason="Agent Ops: el turno termina con la revisión de aceptación $($acceptance.Id) sin superar ($($acceptance.Status)); díselo al usuario.";return [pscustomobject]$res}
         [IO.File]::WriteAllText($counter,(@{Returns=$returns+1}|ConvertTo-Json),(New-Object Text.UTF8Encoding($false)))
         $res.Decision='BLOCK';$res.Status='ACCEPTANCE_PENDING'
-        $res.Reason="Agent Ops: la revisión de aceptación $($acceptance.Id) no está superada ($($acceptance.Status): $(@($acceptance.Issues) -join ' ')). Que un revisor en contexto limpio, con las reglas y las fuentes del proyecto, complete .context/aceptacion/$($acceptance.Id).review.md; si falla, corrige dentro del contrato y genera la siguiente ronda con acceptance.ps1 -Action Review; comprueba con acceptance.ps1 -Action Verify (R-016, R-017)."
+        if($acceptance.Status -eq 'NO_REVIEW'){
+            $res.Reason="Agent Ops: hay un contrato de aceptación abierto ($($acceptance.Id)) sin revisión iniciada (NO_REVIEW). Genera la hoja con acceptance.ps1 -Action Review -Id $($acceptance.Id) -Deliverable <rutas>, pásala a un revisor en contexto limpio con las reglas y fuentes del proyecto, y comprueba con acceptance.ps1 -Action Verify (R-016, R-017)."
+        }else{
+            $res.Reason="Agent Ops: la revisión de aceptación $($acceptance.Id) no está superada ($($acceptance.Status): $(@($acceptance.Issues) -join ' ')). Que un revisor en contexto limpio, con las reglas y las fuentes del proyecto, complete .context/aceptacion/$($acceptance.Id).review.md; si falla, corrige dentro del contrato y genera la siguiente ronda con acceptance.ps1 -Action Review; comprueba con acceptance.ps1 -Action Verify (R-016, R-017)."
+        }
         return [pscustomobject]$res
     }
     if(-not $fp.Fingerprint){if([IO.File]::Exists($counter)){[IO.File]::Delete($counter)};return [pscustomobject]$res}

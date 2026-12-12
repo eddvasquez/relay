@@ -3,6 +3,8 @@
 Cambios relevantes de la skill `ops-session-handoff`. Formato [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/), versionado [SemVer](https://semver.org/lang/es/). Archivo de mantenimiento: no se carga al usar la skill.
 
 ## [Unreleased]
+### Changed
+- Aceptación (R-016, R-017): aclara que «contexto limpio» excluye el historial de la conversación pero exige leer `.context/reglas_proyecto.md`, `.context/projectbrief.md`, `.context/systemPatterns.md`, las fuentes del contrato y `git diff` (si es código), además de distinguir qué corrige el hilo principal frente al rol juez del revisor y añadir la regla de decisión sobre subagentes.
 
 ## [2.15.1] - 2026-11-28
 ### Changed

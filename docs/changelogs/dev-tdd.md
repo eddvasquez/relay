@@ -3,6 +3,8 @@
 Cambios relevantes de la skill `dev-tdd`. Formato [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/), versionado [SemVer](https://semver.org/lang/es/). Archivo de mantenimiento: no se carga al usar la skill.
 
 ## [Unreleased]
+### Added
+- Prohíbe delegar la ejecución de pruebas a subagentes que solo devuelvan resumen, exigiendo ver la salida completa de los fallos en el hilo principal.
 
 ## [1.2.0] - 2026-11-24
 ### Added

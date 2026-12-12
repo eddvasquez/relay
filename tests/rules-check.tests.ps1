@@ -191,6 +191,17 @@ Test 'a long Regla line is a warning that does not block the gate' {
     $w=@($r.Warnings)
     Assert ($w.Count -eq 1 -and $w[0] -match 'R-010' -and $w[0] -match '41') ($r|ConvertTo-Json -Depth 6)
 }
+Test 'ReviewOut reminds the clean-context reviewer to consult projectbrief and systemPatterns and lists them when present' {
+    $ctxDir=Join-Path $script:base ('ctx-'+[guid]::NewGuid().ToString('N').Substring(0,6));[IO.Directory]::CreateDirectory($ctxDir)|Out-Null
+    $rp=Join-Path $ctxDir 'reglas_proyecto.md';[IO.File]::WriteAllText($rp,"# Reglas`n`n### R-001 [tono] [ámbito: todas] [estado: activa]`n- Regla: Mantener tono sobrio.`n",$utf8)
+    [IO.File]::WriteAllText((Join-Path $ctxDir 'projectbrief.md'),"# Project Brief: Marca Real`nB2B industrial.`n",$utf8)
+    [IO.File]::WriteAllText((Join-Path $ctxDir 'systemPatterns.md'),"# System Patterns`nSin hipérboles.`n",$utf8)
+    $d=Put 'entrega.md' 'Solucion industrial.'
+    $out=Join-Path $script:base ([guid]::NewGuid().ToString('N')+'-ctx-rev.md')
+    $r=Test-AgentOpsRules -RulesPath $rp -Path $d -ReviewOut $out
+    $text=[IO.File]::ReadAllText($out)
+    Assert ($r.Code -eq 0 -and $text -match 'projectbrief\.md' -and $text -match 'systemPatterns\.md') $text
+}
 Write-Host "Rules check: $script:passed passed, $script:failed failed."
 if(-not $script:failed){Remove-TestFixtures $script:base}
 if($script:failed){exit 1}

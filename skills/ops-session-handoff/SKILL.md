@@ -93,9 +93,10 @@ La sesión puede terminar sin aviso: por cuota, por contexto o por un cierre. Pa
 
 ## ACEPTACIÓN: LO PEDIDO, NO OTRA COSA (R-016, R-017)
 - Al recibir una solicitud sustancial: `& "$ActivePath/scripts/acceptance.ps1" -Action New -Request <archivo con la petición literal> -Criteria <3-7 criterios verificables> -Invariants <lo que no se toca: promesa, mecanismo, precio, garantía, público, tono, frases; con " | patrón" cuando se pueda> -Sources <brief u oferta>`.
-- Antes de entregar: `-Action Review -Id <id> -Deliverable <rutas>` y que la hoja la complete un revisor en contexto limpio (subagente; sin subagentes, un segundo pase que lee solo la hoja). Contexto limpio no es contexto vacío: la hoja ya trae las reglas, las fuentes y el contrato.
-- El revisor juzga y sugiere; nunca reescribe, no crea variantes ni cambia la oferta. Si cree que la estrategia debería cambiar, lo deja en «Observaciones para el usuario» y se pregunta.
+- Antes de entregar: `-Action Review -Id <id> -Deliverable <rutas>` y que la hoja la complete un revisor en contexto limpio (subagente; sin subagentes, un segundo pase que lee solo la hoja). **Contexto limpio no es contexto ciego al proyecto:** significa sin el historial de la conversación ni del borrador; el revisor debe leer siempre `.context/reglas_proyecto.md`, `.context/projectbrief.md`, `.context/systemPatterns.md` y las fuentes completas declaradas en el contrato (además de `git diff` si es código) antes de juzgar.
+- El revisor juzga y sugiere; nunca reescribe, no crea variantes ni cambia la oferta. Quien aplica las correcciones entre rondas es el hilo principal (con toda la conversación). Si el revisor cree que la estrategia debería cambiar, lo deja en «Observaciones para el usuario» y se pregunta.
 - `-Action Verify -Id <id>`: `0` aceptado; si falla, corregir dentro del contrato y nueva ronda; tras tres rondas, entregar diciendo qué no se cumple y por qué.
+- **Cuándo usar subagentes (si el arnés los tiene):** pregúntate *«¿importa el trabajo intermedio?»*. **No importa** (exploración masiva de archivos, revisión en contexto limpio o instrucciones de estilo muy distintas) → delega. **Sí importa** (depuración paso a paso, ejecución de pruebas con salida completa o «perspectivas de experto» genéricas, que corresponden al criterio del hilo principal y no a un subagente aparte) → mantén el trabajo en el hilo principal.
 
 ## MODO B: CIERRE DE TURNO (`MODO SALIDA`)
 1. **Registrar Correcciones y Lecciones:**

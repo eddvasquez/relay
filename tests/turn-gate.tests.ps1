@@ -183,6 +183,13 @@ Test 'an acceptance review that is not passed sends the agent back; an accepted 
     $plain=Framework
     Assert ((Test-AgentOpsTurnGate -ProjectPath $plain -StateDir $s -SessionId 'none').Decision -eq 'ALLOW') 'No contract must not block'
 }
+Test 'an open acceptance contract without any review sheet yet also blocks the turn (R-016)' {
+    Import-Module (Join-Path $source 'scripts/Acceptance.psm1') -Force
+    $r=Framework;$s=State
+    $c=New-AgentOpsAcceptance -ProjectPath $r -Request 'Pide algo concreto' -Criteria @('Dice hola')
+    $g=Test-AgentOpsTurnGate -ProjectPath $r -StateDir $s -SessionId 'norev'
+    Assert ($g.Decision -eq 'BLOCK' -and $g.Status -eq 'ACCEPTANCE_PENDING' -and $g.Reason -match [regex]::Escape($c.Id) -and $g.Reason -match 'Action Review') ($g|ConvertTo-Json)
+}
 Test 'Get-AgentOpsActiveTestRun detects live marks and cleans dead ones; RUNNING reminds R-018' {
     $r=Framework;$s=State;Put $r 'scripts/tool.ps1' "'v4'"
     $fp=(Get-AgentOpsCodeFingerprint -ProjectPath $r).Fingerprint

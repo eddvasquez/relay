@@ -68,6 +68,23 @@ function New-AgentOpsAcceptance {
     return [pscustomobject]@{Code=0;Status='OPEN';Id=$id;Path=$path}
 }
 
+function Ac-DefaultSources([string]$root,[string[]]$declared){
+    $list=New-Object Collections.Generic.List[string];$seen=@{}
+    foreach($s in @($declared)){
+        $k=$s.Replace('\','/').Trim();if(-not $k){continue}
+        if(-not $seen.ContainsKey($k.ToLowerInvariant())){$seen[$k.ToLowerInvariant()]=$true;$list.Add($k)}
+    }
+    foreach($rel in @('.context/projectbrief.md','.context/systemPatterns.md')){
+        if($seen.ContainsKey($rel.ToLowerInvariant())){continue}
+        $f=Ac-Full $root $rel;if(-not [IO.File]::Exists($f)){continue}
+        $txt=[IO.File]::ReadAllText($f,$script:utf8)
+        if(-not $txt.Trim()){continue}
+        if($rel -eq '.context/projectbrief.md' -and $txt -match '\[Nombre del Proyecto\]|\[Descripción concisa'){continue}
+        $seen[$rel.ToLowerInvariant()]=$true;$list.Add($rel)
+    }
+    return @($list)
+}
+
 function New-AgentOpsAcceptanceReview {
     [CmdletBinding()]
     param([Parameter(Mandatory=$true)][string]$ProjectPath,[Parameter(Mandatory=$true)][string]$Id,[Parameter(Mandatory=$true)][string[]]$Deliverable)
@@ -82,14 +99,20 @@ function New-AgentOpsAcceptanceReview {
     $b.Add("# Revisión de aceptación $Id");$b.Add('')
     $b.Add('Huella: '+(Ac-Fingerprint $root $c $rel));$b.Add("Ronda: $round");$b.Add('')
     $b.Add('Entregables:');foreach($d in $rel){$b.Add("- $d")};$b.Add('')
-    $b.Add('Instrucciones: revisa en un contexto limpio (sin el historial de redacción), pero con todo lo de abajo: la petición literal, las reglas del proyecto, sus fuentes y el contrato. Tu papel es de juez: no reescribas el entregable, no generes versiones nuevas ni propongas otra oferta. Por cada punto sustituye PENDIENTE por PASA o FALLA, seguido de " - " y una cita literal del entregable. Lo marcado «automático» lo comprobó un script y no se cambia. Si crees que la oferta o la estrategia deberían cambiar, escríbelo en Observaciones para el usuario; no lo apliques. Alcance: '+$script:scope);$b.Add('')
+    $gitHint=$(if([IO.Directory]::Exists((Join-Path $root '.git'))){' En repositorios Git con código, inspecciona también `git diff` para revisar con ojos nuevos.'}else{''})
+    $b.Add('Instrucciones: revisa en un contexto limpio (sin el historial de redacción), pero con todo lo de abajo: la petición literal, las reglas del proyecto, sus fuentes y el contrato. Tu papel es de juez: no reescribas el entregable, no generes versiones nuevas ni propongas otra oferta. Si una fuente aparece recortada o necesitas validar convenciones del proyecto, lee los archivos completos en disco (sin acceder al historial de la conversación principal).'+$gitHint+' Por cada punto sustituye PENDIENTE por PASA o FALLA, seguido de " - " y una cita literal del entregable. Lo marcado «automático» lo comprobó un script y no se cambia. Si crees que la oferta o la estrategia deberían cambiar, escríbelo en Observaciones para el usuario; no lo apliques. Alcance: '+$script:scope);$b.Add('')
     $b.Add('## Petición literal');foreach($l in ($c.Request -split '\n')){$b.Add('> '+$l)};$b.Add('')
     $b.Add('## Reglas activas del proyecto (literales)')
     $rules=Join-Path $root '.context/reglas_proyecto.md'
-    if([IO.File]::Exists($rules)){foreach($r in @(& (Get-Module RulesCheck) {param($p) (Read-AgentOpsRules $p).Rules} $rules|Where-Object {$_.State -eq 'activa'})){$b.Add("- $($r.Id): «$($r.Text)»")}}
+    if([IO.File]::Exists($rules)){
+        foreach($r in @(& (Get-Module RulesCheck) {param($p) (Read-AgentOpsRules $p).Rules} $rules|Where-Object {$_.State -eq 'activa'})){
+            $b.Add("- $($r.Id): «$($r.Text)»")
+            if(@($r.Examples).Count){$b.Add('  - Ejemplos rechazados: '+((@($r.Examples)|ForEach-Object {'"'+$_+'"'}) -join '; '))}
+        }
+    }
     $b.Add('')
     $b.Add('## Fuentes del proyecto')
-    foreach($src in $c.Sources){$f=Ac-Full $root $src;$b.Add("### $src");if([IO.File]::Exists($f)){$s=[IO.File]::ReadAllText($f,[Text.Encoding]::UTF8);if($s.Length -gt 4000){$s=$s.Substring(0,4000)+"`n… (recortado)"};$b.Add($s)}else{$b.Add('(no encontrada)')};$b.Add('')}
+    foreach($src in (Ac-DefaultSources $root $c.Sources)){$f=Ac-Full $root $src;$b.Add("### $src");if([IO.File]::Exists($f)){$s=[IO.File]::ReadAllText($f,[Text.Encoding]::UTF8);if($s.Length -gt 4000){$s=$s.Substring(0,4000)+"`n… (recortado; lee el archivo completo en disco: $src)"};$b.Add($s)}else{$b.Add('(no encontrada)')};$b.Add('')}
     $b.Add('## Criterios')
     foreach($x in $c.Criteria){$b.Add("### $($x.Id): $($x.Text)");$b.Add("- $($x.Id): PENDIENTE")}
     $b.Add('');$b.Add('## No se toca')
@@ -106,7 +129,7 @@ function New-AgentOpsAcceptanceReview {
 
 function Test-AgentOpsAcceptance {
     [CmdletBinding()]
-    param([Parameter(Mandatory=$true)][string]$ProjectPath,[Parameter(Mandatory=$true)][string]$Id)
+    param([Parameter(Mandatory=$true)][string]$ProjectPath,[Parameter(Mandatory=$true)][string]$Id,[switch]$ReadOnly)
     $root=Ac-Root $ProjectPath;$path=Ac-Path $root $Id;$sheet=Ac-Sheet $root $Id
     $res=[ordered]@{Code=2;Status='NO_REVIEW';Id=$Id;Round=0;Failed=@();Issues=@()}
     if(-not [IO.File]::Exists($path)){$res.Status='NO_CONTRACT';return [pscustomobject]$res}
@@ -130,11 +153,11 @@ function Test-AgentOpsAcceptance {
     if($uncited.Count){$res.Status='INVALID';$res.Issues=@("PASA sin cita del entregable: $($uncited -join ', ').");return [pscustomobject]$res}
     $res.Failed=$failed
     if($failed.Count){
-        if($c.Round -ge $script:maxRounds){$res.Code=1;$res.Status='DELIVER_WITH_GAPS';$res.Issues=@("Tras $($c.Round) rondas sigue sin cumplirse: $($failed -join ', '). Entrégalo diciendo qué falta y por qué.");Ac-SetHeader $path 'Estado' 'cerrado-con-pendientes'}
+        if($c.Round -ge $script:maxRounds){$res.Code=1;$res.Status='DELIVER_WITH_GAPS';$res.Issues=@("Tras $($c.Round) rondas sigue sin cumplirse: $($failed -join ', '). Entrégalo diciendo qué falta y por qué.");if(-not $ReadOnly){Ac-SetHeader $path 'Estado' 'cerrado-con-pendientes'}}
         else{$res.Code=1;$res.Status='FAILED';$res.Issues=@("Corrige $($failed -join ', ') dentro del contrato y revisa de nuevo (ronda $($c.Round) de $script:maxRounds).")}
         return [pscustomobject]$res
     }
-    Ac-SetHeader $path 'Estado' 'aceptado'
+    if(-not $ReadOnly){Ac-SetHeader $path 'Estado' 'aceptado'}
     $res.Code=0;$res.Status='ACCEPTED'
     return [pscustomobject]$res
 }

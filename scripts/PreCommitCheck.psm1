@@ -7,6 +7,7 @@ Import-Module (Join-Path $PSScriptRoot 'NativeProcess.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Versioning.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'SecretScan.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'SecretGuard.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'Acceptance.psm1') -Force
 $script:marker='agent-ops:pre-commit'
 $script:hookVersion='1'
 $script:shim="#!/bin/sh`n# $($script:marker) v$($script:hookVersion)`n# Managed by Agent Ops: automatic review before each commit.`nif command -v powershell.exe >/dev/null 2>&1; then ps=powershell.exe; else ps=pwsh; fi`nexec `"`$ps`" -NoProfile -ExecutionPolicy Bypass -File `"`$(dirname `"`$0`")/agent-ops-pre-commit.ps1`"`n"
@@ -68,6 +69,21 @@ function Test-AgentOpsPreCommit {
             $isDiag=($norm -match '(?i)(^|/)(phpinfo\.php|debug\.log|error_log)$')
             if($isSql -or $isBak -or $isArchive -or $isDiag){
                 $issues+=Pc-Issue 'backup-file' $sf "Archivo de respaldo, volcado o diagnostico preparado en $sf." "Sacalo del guardado (git restore --staged `"$sf`"), borralo si no sirve o anadelo a .gitignore."
+            }
+        }
+        $allStagedRaw=(Invoke-Git $root @('-c','core.quotePath=false','diff','--cached','--name-only','-z')).Output
+        $hasFunctional=@($allStagedRaw -split "`0"|Where-Object {$_ -and ($_ -replace '\\','/') -notmatch '^\.context/'}).Count -gt 0
+        if($hasFunctional){
+            $accDir=Join-Path $root '.context/aceptacion'
+            if([IO.Directory]::Exists($accDir)){
+                foreach($af in @(Get-ChildItem -LiteralPath $accDir -Filter '*.md' -ErrorAction SilentlyContinue|Where-Object {$_.Name -notlike '*.review.md'}|Sort-Object Name)){
+                    if([IO.File]::ReadAllText($af.FullName,[Text.Encoding]::UTF8) -notmatch '(?m)^Estado:\s*abierto\b'){continue}
+                    $id=$af.BaseName
+                    $av=Test-AgentOpsAcceptance -ProjectPath $root -Id $id -ReadOnly
+                    if($av.Status -notin @('ACCEPTED','DELIVER_WITH_GAPS')){
+                        $issues+=Pc-Issue 'acceptance' ".context/aceptacion/$($af.Name)" "Contrato de aceptacion abierto ($id) sin revision aprobada ($($av.Status))." "Completa la revision en contexto limpio (acceptance.ps1 -Action Review -Id $id -Deliverable <rutas> y -Action Verify) antes de guardar cambios funcionales, o guarda solo .context/."
+                    }
+                }
             }
         }
     }catch{$issues+=Pc-Issue 'error' $null $_.Exception.Message 'Revisa que la carpeta sea un repositorio Git válido y vuelve a intentarlo.'}

@@ -17,6 +17,7 @@ triggers:
 Esta skill asegura que toda nueva funcionalidad o modificación estructural de código sea concebida, verificada y protegida mediante pruebas automatizadas ejecutadas antes de escribir la lógica de negocio.
 - **Regla inquebrantable:** Prohibido escribir código de producción sin una prueba previa que haya fallado legítimamente.
 - **Integridad de pruebas:** Prohibido debilitar aserciones, suprimir errores en tests o escribir pruebas triviales para simular cobertura ficticia.
+- **Ejecución en el hilo principal:** No delegues la ejecución de pruebas a subagentes que solo devuelvan un resumen («las pruebas fallaron»); la salida completa de los fallos debe verse directamente para diagnosticar.
 
 ---
 

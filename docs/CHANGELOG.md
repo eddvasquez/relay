@@ -11,6 +11,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - `scripts/TurnGate.psm1` y `scripts/run-tests.ps1`: parámetro `-SuiteTimeoutSeconds` (300 s por defecto), limpieza garantizada de árboles de procesos en `finally` y caducidad automática de marcas `.context/test-runs/*.json` obsoletas (>45 min).
 - `scripts/UpdateCoordinator.psm1`: expiración automática de trabajadores `PREPARING` colgados (>10 min) con cierre de su árbol de procesos.
 - `tests/repo-hygiene.tests.ps1`: nueva comprobación #12 contra llamadas `.WaitForExit()` sin límite de tiempo en `scripts/`.
+- `scripts/Acceptance.psm1` y `scripts/RulesCheck.psm1`: adjuntan automáticamente `.context/projectbrief.md` y `.context/systemPatterns.md` si existen con contenido real, añaden aviso de lectura en disco para fuentes recortadas (>4000 caracteres) e inspección de `git diff` en repositorios Git, incluyen `Ejemplos rechazados` de reglas activas en la hoja de aceptación y añaden `-ReadOnly` a `Test-AgentOpsAcceptance`.
+- `scripts/TurnGate.psm1` y `scripts/PreCommitCheck.psm1`: cierran el hueco de R-016 bloqueando contratos `Estado: abierto` aunque no exista `.review.md` en `TurnGate`, y bloqueando commits funcionales (permitiendo commits solo de `.context/`) cuando haya un contrato abierto sin aprobar.
 
 ### Fixed
 - `scripts/NativeProcess.psm1` (`Invoke-Git`) y `scripts/UpdateState.psm1` (`Up-Git`): usan `-c http.sslBackend=openssl` cuando existe `GIT_SSL_CAINFO` para respetar certificados de proxy HTTPS sin desactivar la verificación TLS.

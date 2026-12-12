@@ -29,13 +29,28 @@ function Rc-Fingerprint([string]$rulesPath,[string[]]$files){
     foreach($f in @($files|Sort-Object)){$parts+=($f.ToLowerInvariant()+'|'+(Rc-Hash ([IO.File]::ReadAllBytes($f))))}
     Rc-Hash ([Text.Encoding]::UTF8.GetBytes(($parts -join "`n")))
 }
-function Rc-WriteReview([string]$out,[string]$fingerprint,[string]$scope,[string[]]$files,$review){
+function Rc-ContextFiles([string]$rulesPath){
+    $ctx=New-Object Collections.Generic.List[string];$dir=Split-Path -Parent ([IO.Path]::GetFullPath($rulesPath))
+    if(-not $dir){return ,@()}
+    foreach($name in @('projectbrief.md','systemPatterns.md')){
+        $p=Join-Path $dir $name
+        if(-not (Test-Path -LiteralPath $p -PathType Leaf)){continue}
+        $txt=[IO.File]::ReadAllText($p,[Text.Encoding]::UTF8)
+        if(-not $txt.Trim()){continue}
+        if($name -eq 'projectbrief.md' -and (Rc-Fold $txt) -match '\[nombre del proyecto\]|\[descripcion concisa'){continue}
+        $ctx.Add($p)
+    }
+    return ,@($ctx)
+}
+function Rc-WriteReview([string]$out,[string]$fingerprint,[string]$scope,[string[]]$files,$review,$contextFiles=@()){
+    $ctx=@($contextFiles|Where-Object {$_})
     $b=New-Object Collections.Generic.List[string]
     $b.Add('# Revision semantica (Protocolo 8)');$b.Add('')
     $b.Add('Huella: '+$fingerprint)
     $b.Add('Ambito: '+$(if($scope){$scope}else{'todas'}));$b.Add('')
     $b.Add('Entregables:');foreach($f in $files){$b.Add('- '+$f)};$b.Add('')
-    $b.Add('Instrucciones: revisar en un contexto limpio (subagente o segundo pase, sin el historial de redaccion), leyendo cada entregable completo. Por cada regla, sustituir PENDIENTE por PASA o FALLA, seguido de " - " y una cita breve del entregable que lo justifique. No editar la linea Huella: si el entregable o las reglas cambian, la revision deja de valer.')
+    if($ctx.Count){$b.Add('Contexto del proyecto:');foreach($cf in $ctx){$b.Add('- '+$cf)};$b.Add('')}
+    $b.Add('Instrucciones: revisar en un contexto limpio (subagente o segundo pase, sin el historial de redaccion), leyendo cada entregable completo. Si el proyecto tiene .context/projectbrief.md o .context/systemPatterns.md, consultalos antes de juzgar para no dar observaciones genericas. Por cada regla, sustituir PENDIENTE por PASA o FALLA, seguido de " - " y una cita breve del entregable que lo justifique. No editar la linea Huella: si el entregable o las reglas cambian, la revision deja de valer.')
     foreach($r in $review){
         $b.Add('');$b.Add('## '+$r.Id+' ['+$r.Type+']');$b.Add('Regla: '+$r.Text)
         if(@($r.Examples).Count){$b.Add('Ejemplos rechazados: '+((@($r.Examples)|ForEach-Object {'"'+$_+'"'}) -join '; '))}
@@ -139,7 +154,7 @@ function Test-AgentOpsRules {
         $review=@($applied|Where-Object {-not $_.Detect.Count -and -not $_.Require.Count}|ForEach-Object {[pscustomobject]@{Id=$_.Id;Type=$_.Type;Text=$_.Text;Examples=@($_.Examples)}})
         if($ReviewOut -or $ReviewVerdictPath){
             $fingerprint=Rc-Fingerprint $RulesPath $files
-            if($ReviewOut){Rc-WriteReview $ReviewOut $fingerprint $Scope $files $review}
+            if($ReviewOut){Rc-WriteReview $ReviewOut $fingerprint $Scope $files $review (Rc-ContextFiles $RulesPath)}
             if($ReviewVerdictPath){
                 foreach($v in (Rc-ReadVerdict $ReviewVerdictPath $fingerprint $review $issues)){$violations+=$v}
             }

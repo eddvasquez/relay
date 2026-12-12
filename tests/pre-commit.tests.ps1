@@ -149,6 +149,26 @@ Test 'staged backup, dump and credential file paths are blocked; examples and sq
         Assert ($res.Code -eq 0 -and $res.Status -eq 'PASSED') ("Should allow staged path ${ok}: "+($res|ConvertTo-Json -Depth 5))
     }
 }
+Test 'an open acceptance contract without passing review blocks functional commits, allows .context-only commits, and unblocks once accepted' {
+    Import-Module (Join-Path $source 'scripts/Acceptance.psm1') -Force
+    $r=Repo
+    $c=New-AgentOpsAcceptance -ProjectPath $r -Request 'Cambiar app' -Criteria @('Dice v2')
+    Put $r 'app.txt' 'v2';Put $r 'CHANGELOG.md' "# Changelog`n`n## [Unreleased]`n- Cambio en app.`n"
+    & git -C $r add -- app.txt CHANGELOG.md
+    $blocked=Test-AgentOpsPreCommit -RepositoryPath $r
+    Assert ($blocked.Code -eq 1 -and $blocked.Status -eq 'BLOCKED' -and (@($blocked.Issues|Where-Object {$_.Check -eq 'acceptance' -and $_.Message -match [regex]::Escape($c.Id)}).Count -eq 1)) ($blocked|ConvertTo-Json -Depth 5)
+    # .context-only commit must still be allowed (relevo / checkpoint)
+    & git -C $r reset -q
+    & git -C $r add -- .context
+    $ctxOnly=Test-AgentOpsPreCommit -RepositoryPath $r
+    Assert ($ctxOnly.Code -eq 0 -and $ctxOnly.Status -eq 'PASSED') ($ctxOnly|ConvertTo-Json -Depth 5)
+    # Once accepted, the functional commit passes
+    $rev=New-AgentOpsAcceptanceReview -ProjectPath $r -Id $c.Id -Deliverable @((Join-Path $r 'app.txt'))
+    $t=[IO.File]::ReadAllText($rev.Sheet) -replace '(?m)^- C1: PENDIENTE$','- C1: PASA - "v2"';[IO.File]::WriteAllText($rev.Sheet,$t,$utf8)
+    & git -C $r add -- app.txt CHANGELOG.md .context
+    $unblocked=Test-AgentOpsPreCommit -RepositoryPath $r
+    Assert ($unblocked.Code -eq 0 -and $unblocked.Status -eq 'PASSED') ($unblocked|ConvertTo-Json -Depth 5)
+}
 Write-Host "Pre-commit review:$script:passed passed, $script:failed failed. Fixtures: $script:base"
 if(-not $script:failed){Remove-TestFixtures $script:base}
 if($script:failed){exit 1}
