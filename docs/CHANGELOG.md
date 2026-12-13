@@ -6,6 +6,9 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Unreleased]
 
+### Fixed
+- Al volver al catálogo anterior, la sincronización conserva las copias de compatibilidad y sigue avisando de borrados reales en el hub o las réplicas.
+
 ## [3.33.0] - 2026-12-13
 
 ### Added

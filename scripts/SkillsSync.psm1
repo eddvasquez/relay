@@ -279,7 +279,7 @@ function Invoke-SkillSync {
         $configuration=Get-SkillSyncConfiguration -HubDir $HubDir -Targets $Targets -StateDir $StateDir -FrameworkDir $FrameworkDir
         $HubDir=$configuration.HubDir; $StateDir=$configuration.StateDir; $roots=$configuration.Roots
         $coreSkillNames=@(Get-SyncCoreSkillNames $configuration.FrameworkDir)
-        $retiredCoreSkills=@($script:CoreSkills|Where-Object {$_ -notin $coreSkillNames})
+        $retiredCoreSkills=@(($script:CoreSkills + $script:RelayCoreSkills) | Where-Object { $_ -notin $coreSkillNames })
         if($ImportSources.Count){
             $validated=Get-SkillSyncConfiguration -HubDir $HubDir -Targets (@($configuration.Targets)+@($ImportSources)) -StateDir $StateDir -FrameworkDir $FrameworkDir
             foreach($source in $ImportSources){

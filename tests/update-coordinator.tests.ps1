@@ -419,6 +419,49 @@ function LocalCheck($f){Run $f}
 function LocalInstall($f,$src,[switch]$Revert){
     Install-AgentOpsLocalRelease -ConfigPath $f.ConfigPath -SourceRepo $src -SessionId 'L' -Revert:$Revert -Verifier $script:proof -TaskController $script:tasks
 }
+Test 'full synchronization continues after reverting a renamed local catalogue' {
+    $f=Fixture
+    $src=LocalSource $f
+    $contractPath=Join-Path $src 'release-contract.json'
+    $contract=[IO.File]::ReadAllText($contractPath)|ConvertFrom-Json
+    $renamedKeys=@(foreach($name in $contract.CoreSkills|Where-Object {$_ -like 'ops-*'}){
+        $renamed=$name -replace '^ops-','relay-'
+        & git -C $src mv "skills/$name" "skills/$renamed"
+        Assert ($LASTEXITCODE -eq 0) "Could not rename fixture skill $name"
+        "$renamed/SKILL.md"
+    })
+    $contract.CoreSkills=@($contract.CoreSkills|ForEach-Object {$_ -replace '^ops-','relay-'})
+    [IO.File]::WriteAllText($contractPath,($contract|ConvertTo-Json))
+    & git -C $src add -- release-contract.json
+    & git -C $src commit -qm 'renamed local catalogue'
+    Assert ($LASTEXITCODE -eq 0) 'Could not commit the renamed catalogue fixture'
+    $sha=(& git -C $src rev-parse HEAD).Trim()
+    LocalProof $f $sha|Out-Null
+
+    $active=LocalInstall $f $src
+    Assert ($active.Code -eq 0 -and $active.ActiveSha -eq $sha) ($active|ConvertTo-Json -Depth 8)
+    $sync=@{HubDir=$f.Parameters.HubDir;Targets=$f.Parameters.Targets;StateDir=$f.Parameters.StateDir;Mode='Apply';Json=$true}
+    $syncScript=Join-Path $f.Parameters.InstallRoot 'scripts/sync-skills.ps1'
+    $before=& $syncScript @sync|ConvertFrom-Json
+    Assert ($before.Code -eq 0) ($before|ConvertTo-Json -Depth 8)
+
+    $reverted=LocalInstall $f $src -Revert
+    Assert ($reverted.Code -eq 0 -and $reverted.ActiveSha -eq $f.OldSha) ($reverted|ConvertTo-Json -Depth 8)
+    $after=& $syncScript @sync|ConvertFrom-Json
+    Assert ($LASTEXITCODE -eq 0 -and $after.Code -eq 0) ('Full sync after revert: '+($after|ConvertTo-Json -Depth 8 -Compress))
+    foreach($key in $renamedKeys){
+        $expected=[Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $src "skills/$key")))
+        foreach($folder in @($f.Parameters.HubDir)+$f.Parameters.Targets){
+            $copy=[Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $folder $key)))
+            Assert ($copy -ceq $expected) "Compatibility copy changed: $key"
+        }
+    }
+
+    $removed='relay-project-init/SKILL.md'
+    [IO.File]::Delete((Join-Path $f.Parameters.Targets[0] $removed))
+    $deletion=& $syncScript @sync|ConvertFrom-Json
+    Assert ($LASTEXITCODE -eq 2 -and $deletion.Code -eq 2 -and $deletion.Deletions.Count -eq 1 -and $deletion.Deletions[0].Key -eq $removed) 'A real removal from a replica must still require review'
+}
 Test 'a commit tested here in both editions is activated before GitHub has it, for every project of this PC' {
     $f=Fixture;$src=LocalSource $f;$sha=LocalCommit $src;LocalProof $f $sha|Out-Null
     $r=LocalInstall $f $src
