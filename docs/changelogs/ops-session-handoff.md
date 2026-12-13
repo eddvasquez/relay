@@ -46,19 +46,3 @@ Cambios relevantes de la skill `ops-session-handoff`. Formato [Keep a Changelog]
 ## [2.8.0] - 2026-11-24
 ### Added
 - «evalúa X» usa `harness-radar.ps1 -Action Evaluate` y se cierra con `-Action Ack -Report`, que exige veredicto; `-Action Coverage` resume lo aprovechado de cada arnés.
-
-## [2.7.0] - 2026-11-24
-### Added
-- MODO ENTRADA explica cómo marcar vistos los cambios de documentación del radar (-Source), además de las versiones nuevas o instaladas.
-
-## [2.6.1] - 2026-11-23
-### Fixed
-- MODO ENTRADA solo muestra el radar de arneses a quien mantiene Agent Ops Core, dentro de su repositorio.
-
-## [2.6.0] - 2026-11-23
-### Added
-- MODO ENTRADA ejecuta el radar de arneses y muestra sus novedades en el reporte; «evalúa X» produce un informe con veredicto y marca la novedad como vista.
-
-## [2.5.0] - 2026-11-23
-### Added
-- Paso 0a de MODO ENTRADA: perfil de lenguaje de cada persona (entrevista única de 3 preguntas como máximo, que se puede saltar) y guía `references/lenguaje.md` con glosario de términos técnicos en lenguaje llano. Por defecto, los mensajes al usuario van en lenguaje llano.
