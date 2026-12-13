@@ -2,6 +2,8 @@
 Set-StrictMode -Version 2
 $script:library=Import-Module (Join-Path $PSScriptRoot 'SkillsSync.psm1') -Force -PassThru
 $script:core=@('dev-systematic-debugging','dev-tdd','ops-git-worktrees','ops-project-init','ops-project-migrate','ops-session-handoff')
+$script:relayCore=@($script:core|ForEach-Object {$_ -replace '^ops-','relay-'})
+$script:supportedSkills=@($script:core+$script:relayCore|Sort-Object -Unique)
 # capability: local-channel-v1
 # (The local channel checks for the line above in the bootstrap: an older bootstrap rejects local manifests.)
 # Local channel Git calls read a repository on this PC (no network): a loaded machine can take more than 5 s to start Git.
@@ -153,15 +155,32 @@ function Up-Result($s,[string]$status,[int]$code=0){
     $blocked=$s -and [IO.File]::Exists((Join-Path $s.Config.StateDir 'activation-pending.json'))
     return [ordered]@{Code=$code;Status=$status;SessionId=$null;CanStartWork=[bool]($s -and ($s.Active -or $s.Mode -eq 'LOCAL_DEV') -and -not $blocked);ActiveSha=if($s -and $s.Active){$s.Active.Sha}else{$null};ActivePath=if($s -and $s.Active -and -not $blocked){$s.Active.Path}elseif($s -and $s.Mode -eq 'LOCAL_DEV' -and -not $blocked){$s.Config.InstallRoot}else{$null};LastGoodSha=if($s -and $s.LastGood){$s.LastGood.Sha}else{$null};CandidateSha=if($s -and $s.Candidate.Count){$s.Candidate.Sha}else{$null};CandidateStatus=if($s -and $s.Candidate.Count){$s.Candidate.Status}else{$null};NeedsUserChoice=$false;Choices=@('Apply','Prepare','Defer');Summary=@(if($s -and $s.Candidate.Count){$s.Candidate.Summary});Estimate=if($s){Up-Estimate $s}else{$null};WorkerId=if($s -and $s.Candidate.Count -and $s.Candidate.Worker.Count){$s.Candidate.Worker.Id}else{$null};Issues=@()}
 }
+function Up-IsPublicSkillName([string]$name){return $name -cin $script:supportedSkills}
 function Up-AllowedFile([string]$path){
     if($path -match '(^|/)[^/]*\.env($|\.)|(^|/)(credentials|secrets)(\.|/)|(^|/)[^/]*(token|credential|secret)[^/]*\.(json|toml|ya?ml|key|pem|pfx|p12)$|\.py[co]$|(^|/)__pycache__/'){return $false}
     if($path -match '^skills/([^/]+)/'){
-        if($Matches[1] -in $script:core){return $true}
+        if(Up-IsPublicSkillName $Matches[1]){return $true}
         return ($path -match '^skills/scripts/(rescue_local_edits|sync_hub_to_gemini|watch_skills_hub)\.ps1$')
     }
     if($path -match '^skills/'){return $path -match '^skills/(pull_replica_to_hub|setup_ai_skills_machine|setup_antigravity_machine|sync_antigravity_junctions)\.bat$'}
     if($path -match '^changelogs/'){return $path -match '^changelogs/(archive/)?[A-Za-z0-9._-]+\.md$'}
     return ($path -match '^(scripts|templates|tests|docs|\.github)/' -or $path -in @('.gitignore','README.md','LICENSE','install.ps1','install.sh','update.ps1','update.sh','release-contract.json','CHANGELOG.md','VERSION'))
+}
+function Up-GetReleaseSkillNames($contract){
+    $names=@($contract.CoreSkills)
+    if($contract.ProtocolVersion -ne 1 -or $contract.SyncStateSchema -ne 1 -or $names.Count -ne $script:core.Count){throw 'Release contract/catalogue mismatch.'}
+    $sorted=@($names|Sort-Object)
+    foreach($catalogue in @($script:core,$script:relayCore)){
+        if(-not @(Compare-Object $sorted @($catalogue|Sort-Object) -CaseSensitive).Count){return $catalogue}
+    }
+    throw 'Release contract/catalogue mismatch.'
+}
+function Up-AssertReleaseCatalogue($contract,$files){
+    $names=@(Up-GetReleaseSkillNames $contract)
+    foreach($name in $names){if(-not $files.ContainsKey("skills/$name/SKILL.md")){throw 'Incomplete public skill catalogue.'}}
+    foreach($file in $files.Keys){
+        if($file -match '^skills/([^/]+)/' -and $Matches[1] -ne 'scripts' -and $Matches[1] -cnotin $names){throw "Skill file outside the declared release catalogue: $file"}
+    }
 }
 function Up-IsLocal($record){return ($record -is [hashtable] -and $record.ContainsKey('Source') -and $record.Source -eq 'local')}
 function Up-LocalProof($s,[string]$sha){
@@ -196,8 +215,7 @@ function Up-ValidateRelease($s,$record){
         }
     }
     $contract=Up-Read (Up-Child $root 'release-contract.json')
-    if($contract.ProtocolVersion -ne 1 -or $contract.SyncStateSchema -ne 1 -or @(Compare-Object @($contract.CoreSkills|Sort-Object) @($script:core|Sort-Object)).Count){throw 'Release requires a different bootstrap protocol or skill catalogue.'}
-    foreach($name in $script:core){if(-not $seen.ContainsKey("skills/$name/SKILL.md")){throw 'Incomplete public skill catalogue.'}}
+    Up-AssertReleaseCatalogue $contract $seen
     foreach($required in @('scripts/SkillsSync.psm1','scripts/UpdateCoordinator.psm1','scripts/start-session.ps1','scripts/update-worker.ps1','scripts/watch-entry.ps1','scripts/watch-skills.ps1','scripts/manage-skills-watcher.ps1')){if(-not $seen.ContainsKey($required)){throw ('Incomplete runtime: '+$required)}}
     return $root
 }
@@ -237,11 +255,10 @@ function Get-AgentOpsReleasePolicy {
             $text=Up-GitOk @('-C',$RepositoryPath,'cat-file','blob',$blob) 10 $null
             if($text -match '-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AIza[A-Za-z0-9_-]{30,}|sk-[A-Za-z0-9_-]{24,}') {throw ('Possible credential in public file: '+$path)}
         }
-        $expected=@($script:core|ForEach-Object {"skills/$_/SKILL.md"}|Sort-Object)
-        if($definitions.Count -ne 6 -or @(Compare-Object $expected @($definitions|Sort-Object)).Count){throw 'Release must contain exactly the six public skill definitions.'}
         if(-not $seen.ContainsKey('release-contract.json')){throw 'Release contract missing.'}
         $contract=(Up-GitOk @('-C',$RepositoryPath,'show',($Commit+':release-contract.json')) 10 $null)|ConvertFrom-Json
-        if($contract.ProtocolVersion -ne 1 -or $contract.SyncStateSchema -ne 1 -or @(Compare-Object @($contract.CoreSkills|Sort-Object) @($script:core|Sort-Object)).Count){throw 'Release contract/catalogue mismatch.'}
+        Up-AssertReleaseCatalogue $contract $seen
+        if($definitions.Count -ne 6){throw 'Release must contain exactly the six public skill definitions.'}
         $result.Files=$seen.Count;$result.SkillDefinitions=$definitions.Count
     }catch{$result.Code=1;$result.Issues=@($_.Exception.Message)}
     return [pscustomobject]$result
@@ -294,4 +311,4 @@ function Set-AgentOpsHubDir {
     }
     return [pscustomobject]$r
 }
-Export-ModuleMember -Function Up-Root,Up-Child,Up-Hash,Up-Write,Up-Read,Up-Mutex,Up-Lock,Up-Arguments,Up-Git,Up-GitOk,Up-Repo,Test-AgentOpsLegacyRepoMigration,Up-CIProof,Up-Paths,Up-State,Up-Save,Up-Estimate,Up-Result,Up-AllowedFile,Up-IsLocal,Up-LocalProof,Up-ValidateRelease,Get-AgentOpsActiveRelease,Get-AgentOpsReleasePolicy,Set-AgentOpsHubDir
+Export-ModuleMember -Function Up-Root,Up-Child,Up-Hash,Up-Write,Up-Read,Up-Mutex,Up-Lock,Up-Arguments,Up-Git,Up-GitOk,Up-Repo,Test-AgentOpsLegacyRepoMigration,Up-CIProof,Up-Paths,Up-State,Up-Save,Up-Estimate,Up-Result,Up-AllowedFile,Up-IsPublicSkillName,Up-GetReleaseSkillNames,Up-AssertReleaseCatalogue,Up-IsLocal,Up-LocalProof,Up-ValidateRelease,Get-AgentOpsActiveRelease,Get-AgentOpsReleasePolicy,Set-AgentOpsHubDir

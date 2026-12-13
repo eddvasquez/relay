@@ -3,7 +3,8 @@
 param([string]$Filter='',[string]$Shard='')
 $ErrorActionPreference='Stop'
 $source=Split-Path -Parent $PSScriptRoot
-Import-Module (Join-Path $source 'scripts/UpdateCoordinator.psm1') -Force
+$script:coordinatorPath=Join-Path $source 'scripts/UpdateCoordinator.psm1'
+Import-Module $script:coordinatorPath -Force
 $script:base=Join-Path ([IO.Path]::GetTempPath()) ('aoc-update-tests-'+[guid]::NewGuid().ToString('N'))
 . (Join-Path $PSScriptRoot 'TestFixtures.ps1')
 [IO.Directory]::CreateDirectory($script:base)|Out-Null
@@ -14,8 +15,11 @@ function Assert($condition,$message){if(-not $condition){throw $message}}
 $script:testIndex=0
 function Test($name,[scriptblock]$body){$script:testIndex++;if(-not (Test-InTestShard $script:testIndex $Shard)){return};if($Filter -and $name -notmatch $Filter){return};$clock=[Diagnostics.Stopwatch]::StartNew();try{& $body;$script:passed++;Write-Host ("PASS $name ({0:N1} s)" -f $clock.Elapsed.TotalSeconds)}catch{$script:failed++;Write-Host "FAIL $name : $_";Write-Host $_.ScriptStackTrace}}
 function Put($root,$key,$text){$path=Join-Path $root $key;[IO.Directory]::CreateDirectory((Split-Path -Parent $path))|Out-Null;[IO.File]::WriteAllText($path,$text)}
+function Get-TestCoordinator {
+    Get-Module UpdateCoordinator | Where-Object Path -EQ $script:coordinatorPath | Select-Object -First 1
+}
 function Fixture {
-    param([switch]$Templates)
+    param([switch]$Templates,[switch]$BundleTransport)
     $root=Join-Path $script:base ('with spaces-'+[guid]::NewGuid().ToString('N'))
     $remote=Join-Path $root 'remote';$install=Join-Path $root 'bootstrap'
     [IO.Directory]::CreateDirectory($remote)|Out-Null
@@ -32,10 +36,25 @@ function Fixture {
     [IO.Directory]::CreateDirectory($install)|Out-Null
     Copy-Item -LiteralPath (Join-Path $remote 'scripts') -Destination $install -Recurse
     $p=@{InstallRoot=$install;RepoUrl=$remote;StateDir=(Join-Path $root 'state');RuntimeDir=(Join-Path $root 'runtime');HubDir=(Join-Path $root 'hub');Targets=@((Join-Path $root 'target'));WatcherEnabled=$false}
+    $runner=$null
+    if($BundleTransport){
+        $bundle=Join-Path $root 'stable.bundle'
+        $gitCommand=& (Get-TestCoordinator) {Get-Command Up-Git}
+        $runner={
+            param($arguments,$seconds)
+            if('ls-remote' -in $arguments -or 'fetch' -in $arguments){
+                & git -C $remote bundle create $bundle stable
+                if($LASTEXITCODE -ne 0){throw 'Could not bundle the fixture stable branch'}
+                if('ls-remote' -in $arguments){$arguments=@('ls-remote',$bundle,'refs/heads/stable')}
+                else{$arguments=@($arguments|Where-Object {$_ -ne '--depth=1'}|ForEach-Object {if($_ -eq 'origin'){$bundle}else{$_}})}
+            }
+            & $gitCommand $arguments $seconds $null
+        }.GetNewClosure()
+    }
     # BUSY (code 3) is the documented retryable contract, e.g. while the real watcher synchronizes; agents retry it the same way.
-    for($attempt=1;$attempt -le 3;$attempt++){$r=Initialize-AgentOpsUpdate @p -Verifier $script:proof -TaskController $script:tasks;if($r.Code -ne 3){break};Start-Sleep -Seconds 2}
+    for($attempt=1;$attempt -le 3;$attempt++){$r=Initialize-AgentOpsUpdate @p -Verifier $script:proof -TaskController $script:tasks -GitRunner $runner;if($r.Code -ne 3){break};Start-Sleep -Seconds 2}
     Assert ($r.Code -eq 0) ($r|ConvertTo-Json -Depth 8)
-    return @{Parameters=$p;Remote=$remote;ConfigPath=(Join-Path $p.StateDir 'watch-config.json');OldSha=(git -C $remote rev-parse HEAD);StatePath=(Join-Path $p.StateDir 'update-state.json')}
+    return @{Parameters=$p;Remote=$remote;ConfigPath=(Join-Path $p.StateDir 'watch-config.json');OldSha=(git -C $remote rev-parse HEAD);StatePath=(Join-Path $p.StateDir 'update-state.json');Runner=$runner}
 }
 function Publish($f,$text='core v2'){
     Put $f.Remote 'skills/dev-tdd/SKILL.md' $text
@@ -54,7 +73,7 @@ function Run($f,$action='Check',$session='A',$sha='') {
     # A Check has a 5 s budget for the remote: on a loaded machine it can answer OFFLINE_CACHED without any fault.
     # Retry that answer (tests that simulate an outage still end OFFLINE_CACHED after the retries).
     for($i=1;$i -le 3;$i++){
-        $r=Invoke-AgentOpsUpdate -ConfigPath $f.ConfigPath -Action $action -SessionId $session -BeginSession -CandidateSha $sha -Verifier $script:proof -TaskController $script:tasks
+        $r=Invoke-AgentOpsUpdate -ConfigPath $f.ConfigPath -Action $action -SessionId $session -BeginSession -CandidateSha $sha -Verifier $script:proof -TaskController $script:tasks -GitRunner $f.Runner
         if($action -ne 'Check' -or $r.Status -ne 'OFFLINE_CACHED'){return $r}
         Start-Sleep -Seconds 1
     }
@@ -81,6 +100,34 @@ Test 'update now prepares and activates exactly the approved SHA' {
     $f=Fixture;$new=Publish $f;Run $f|Out-Null;$r=Run $f 'Apply' 'A' $new
     Assert ($r.Code -eq 0 -and $r.ActiveSha -eq $new -and $r.LastGoodSha -eq $new) ($r|ConvertTo-Json -Depth 8)
     Assert ([IO.Directory]::Exists($r.ActivePath) -and [IO.Directory]::Exists((Join-Path $f.Parameters.RuntimeDir ('releases/'+$f.OldSha)))) 'Previous code environment lost'
+}
+Test 'bridge activates the renamed catalogue and can recover when watcher health fails' {
+    $f=Fixture -BundleTransport
+    $contractPath=Join-Path $f.Remote 'release-contract.json'
+    $contract=Get-Content -LiteralPath $contractPath -Raw|ConvertFrom-Json
+    foreach($name in $contract.CoreSkills|Where-Object {$_ -like 'ops-*'}){
+        & git -C $f.Remote mv "skills/$name" ('skills/'+($name -replace '^ops-','relay-'))
+        Assert ($LASTEXITCODE -eq 0) "Could not rename fixture skill $name"
+    }
+    $contract.CoreSkills=@($contract.CoreSkills|ForEach-Object {$_ -replace '^ops-','relay-'})
+    [IO.File]::WriteAllText($contractPath,($contract|ConvertTo-Json))
+    & git -C $f.Remote add -- release-contract.json
+    & git -C $f.Remote -c user.name=Tests -c user.email=tests@localhost commit -q -m 'renamed catalogue'
+    Assert ($LASTEXITCODE -eq 0) 'Could not commit renamed catalogue'
+    & git -C $f.Remote branch -f stable HEAD
+    $sha=git -C $f.Remote rev-parse HEAD
+    Detect $f $sha
+    $prepared=Run $f 'Prepare' 'A' $sha
+    Assert ($prepared.Status -eq 'READY_NEXT_SESSION') ($prepared|ConvertTo-Json -Depth 8)
+    $unhealthy={param($action,$config,$previous) if($action -eq 'Suspend'){@{Present=$false;Enabled=$false;Running=$false}}else{@{Healthy=$false}}}
+    $failed=Invoke-AgentOpsUpdate -ConfigPath $f.ConfigPath -Action Apply -SessionId A -CandidateSha $sha -Verifier $script:proof -TaskController $unhealthy -GitRunner $f.Runner
+    Assert ($failed.Status -eq 'FAILED' -and $failed.ActiveSha -eq $f.OldSha) ($failed|ConvertTo-Json -Depth 8)
+    $target=$f.Parameters.Targets[0]
+    Assert (-not (Test-Path (Join-Path $target 'relay-session-handoff/SKILL.md'))) 'Rollback left the renamed skill in the replica'
+    $applied=Run $f 'Apply' 'A' $sha
+    Assert ($applied.Status -eq 'UPDATED' -and $applied.ActiveSha -eq $sha) ($applied|ConvertTo-Json -Depth 8)
+    Assert (Test-Path (Join-Path $target 'relay-session-handoff/SKILL.md')) 'Renamed skill was not deployed'
+    Assert (Test-Path (Join-Path $target 'ops-session-handoff/SKILL.md')) 'Legacy access was removed'
 }
 Test 'activation waits for a short synchronization already in progress instead of failing' {
     $f=Fixture;$new=Publish $f;Detect $f $new;Run $f 'Prepare' 'A' $new|Out-Null
@@ -261,7 +308,7 @@ Test 'CI service outage after Git check preserves usable installed version and p
     Assert ($r.Status -eq 'OFFLINE_CACHED' -and $r.CanStartWork -and $r.ActiveSha -eq $f.OldSha) ($r|ConvertTo-Json -Depth 8)
 }
 Test 'worker identity survives ISO timestamps parsed as DateTime' {
-    & (Get-Module UpdateCoordinator) {
+    & (Get-TestCoordinator) {
         $p=Get-Process -Id $PID
         try{$record=@{Id=$PID;StartedUtc=$p.StartTime.ToUniversalTime()};if(-not (Up-WorkerAlive $record)){throw 'DateTime worker identity rejected'}}finally{$p.Dispose()}
     }
@@ -280,7 +327,7 @@ Export-ModuleMember -Function Invoke-SkillSync
     [IO.File]::AppendAllText($enginePath,"`n"+$stub)
     $json=& (Join-Path $f.Parameters.InstallRoot 'scripts/sync-skills.ps1') -HubDir $f.Parameters.HubDir -Targets $f.Parameters.Targets -StateDir $f.Parameters.StateDir -Mode Verify -Json|Out-String
     Assert ($LASTEXITCODE -eq 0 -and ($json|ConvertFrom-Json).Code -eq 0) 'Manual CLI ran the mutable bootstrap engine'
-    Import-Module (Join-Path $source 'scripts/UpdateCoordinator.psm1') -Force
+    Import-Module $script:coordinatorPath -Force
 }
 Test 'ISO-shaped session identifiers remain strings across JSON round trips' {
     $f=Fixture;$new=Publish $f;$session='2026-11-18T10:00:00Z'
@@ -290,7 +337,7 @@ Test 'ISO-shaped session identifiers remain strings across JSON round trips' {
     Assert ($r.Code -eq 0 -and $r.Status -eq 'READY_NEXT_SESSION' -and $r.ActiveSha -eq $f.OldSha) 'Session identity changed during JSON deserialization'
 }
 Test 'atomic state writes tolerate a short-lived concurrent reader' {
-    $path=Join-Path $script:base 'reader-state.json';$module=Get-Module UpdateCoordinator|Where-Object {$_.Path -eq (Join-Path $source 'scripts/UpdateCoordinator.psm1')}|Select-Object -First 1
+    $path=Join-Path $script:base 'reader-state.json';$module=Get-TestCoordinator
     & $module {param($p) Up-Write $p @{Value='before'}} $path
     $handle=[IO.File]::Open($path,'Open','Read','Read')
     $timer=New-Object Timers.Timer;$timer.Interval=100;$timer.AutoReset=$false
@@ -303,8 +350,9 @@ Test 'atomic state writes tolerate a short-lived concurrent reader' {
 }
 Test 'a valid zip with altered bytes is rejected against the exact Git object IDs' {
     $f=Fixture;$new=Publish $f;Run $f|Out-Null;$runtimeRoot=$f.Parameters.RuntimeDir
+    $module=Get-TestCoordinator
     $corrupt={param($arguments,$seconds)
-        $r=& (Get-Module UpdateCoordinator) {param($a,$t) Up-Git $a $t $null} $arguments $seconds
+        $r=& $module {param($a,$t) Up-Git $a $t $null} $arguments $seconds
         if($arguments -contains 'archive' -and $r.ExitCode -eq 0){
             $zipPath=(@($arguments|Where-Object {$_ -like '--output=*'})[0]).Substring(9)
             if(-not [IO.Path]::GetFullPath($zipPath).StartsWith($runtimeRoot+'\',[StringComparison]::OrdinalIgnoreCase)){throw 'Corruption fixture escaped its runtime directory'}

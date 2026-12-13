@@ -7,7 +7,7 @@ param(
     [string]$HubDir=(Join-Path $env:USERPROFILE '.agent-ops-hub'),
     [string[]]$Targets=@((Join-Path $env:USERPROFILE '.gemini/config/skills'),(Join-Path $env:USERPROFILE '.claude/skills'),(Join-Path $env:USERPROFILE '.agents/skills')),
     [string]$StateDir=(Join-Path $env:LOCALAPPDATA 'AgentOps'),[string]$RuntimeDir='',
-    [switch]$SkipTask,[switch]$DisableWatcher,[switch]$LocalDevelopment
+    [switch]$SkipTask,[switch]$DisableWatcher,[switch]$LocalDevelopment,[switch]$BootstrapOnly
 )
 $ErrorActionPreference='Stop';$updateLock=$null;$syncLock=$null;$updateOwned=$false;$syncOwned=$false
 try{
@@ -19,6 +19,12 @@ try{
     }elseif($WhatIfPreference){Write-Host ('What if: install verified runtime at '+$TargetDir);exit 0}
     if($RepoUrl -match '^https://'){$uri=[uri]$RepoUrl;if($uri.UserInfo -or $uri.Query -or $uri.Fragment){throw 'Do not embed credentials in repository URLs.'}}
     elseif(-not $LocalDevelopment -or -not [IO.Path]::IsPathRooted($RepoUrl)){throw 'Managed installs require HTTPS; local sources require explicit -LocalDevelopment.'}
+    if($BootstrapOnly){
+        $statePath=Join-Path $StateDir 'update-state.json'
+        if($LocalDevelopment -or $DisableWatcher -or -not [IO.File]::Exists($statePath)){throw 'Bootstrap-only updates require an existing managed installation.'}
+        $previousState=Get-Content -LiteralPath $statePath -Raw -Encoding UTF8|ConvertFrom-Json
+        if($previousState.Mode -ne 'MANAGED' -or $previousState.Config.InstallRoot -ne $TargetDir -or -not $previousState.Active){throw 'Bootstrap-only update does not match an active managed installation.'}
+    }
     $paths=@($TargetDir,$StateDir,$RuntimeDir,$HubDir)+@($Targets)
     $paths=@($paths|ForEach-Object {[IO.Path]::GetFullPath($_).TrimEnd('\','/')})
     for($i=0;$i -lt $paths.Count;$i++){
@@ -59,6 +65,12 @@ try{
         else{
             & git -C $TargetDir fetch origin refs/heads/stable:refs/remotes/origin/stable
             if($LASTEXITCODE -ne 0){throw 'Stable channel unavailable; bootstrap preserved.'}
+            if($BootstrapOnly){
+                $stableCoordinator=& git -C $TargetDir show 'origin/stable:scripts/UpdateCoordinator.psm1'
+                if($LASTEXITCODE -ne 0 -or -not ($stableCoordinator -cmatch '^# capability: relay-catalogue-v1\s*$')){
+                    throw 'Stable does not support both Relay skill catalogues; bootstrap preserved.'
+                }
+            }
             & git -C $TargetDir merge-base --is-ancestor HEAD origin/stable
             if($LASTEXITCODE -ne 0){throw 'Installed bootstrap is ahead/diverged; review instead of downgrading or forcing it.'}
             & git -C $TargetDir checkout --detach origin/stable
@@ -73,6 +85,11 @@ try{
     Import-Module $module -Force
     Import-Module (Join-Path $TargetDir 'scripts/SkillsSync.psm1') -Force
     $configPath=Join-Path $StateDir 'watch-config.json'
+    if($BootstrapOnly){
+        $active=Get-AgentOpsActiveRelease -ConfigPath $configPath
+        [pscustomobject]@{Code=0;Status='BOOTSTRAP_UPDATED';ActiveSha=$active.Sha;ActivePath=$active.Path}|ConvertTo-Json
+        exit 0
+    }
     $frame=$TargetDir
     if([IO.File]::Exists($configPath)){$frame=(Get-Content -LiteralPath $configPath -Raw|ConvertFrom-Json).FrameworkDir}
     $watcherEnabled=-not $SkipTask -and -not $DisableWatcher

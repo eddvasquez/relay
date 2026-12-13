@@ -1,6 +1,6 @@
 # Standalone tests: no modules or network installation required.
 [CmdletBinding()]
-param([switch]$IncludeLinkTest)
+param([switch]$IncludeLinkTest,[string]$Filter='')
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot '../scripts/SkillsSync.psm1') -Force
 $script:TestRoot = Join-Path ([IO.Path]::GetTempPath()) ('aoc-tests-' + [guid]::NewGuid().ToString('N'))
@@ -23,6 +23,7 @@ function Put($root, $key, $text) {
 }
 function Read($root, $key) { [IO.File]::ReadAllText((Join-Path $root $key)) }
 function Test($name, [scriptblock]$body) {
+    if($Filter -and $name -notmatch $Filter){return}
     try { & $body; $script:Passed++; Write-Host "PASS $name" }
     catch { $script:Failed++; Write-Host "FAIL $name : $_" -ForegroundColor Red; Write-Host $_.ScriptStackTrace }
 }
@@ -177,6 +178,28 @@ Test 'framework catalogue prevents publishing or importing specialized skills; u
     $r = Invoke-SkillSync @p -FrameworkDir $framework -Mode Apply
     Assert ($r.Code -eq 2) 'Upstream overwrote customization'
     Assert ((Read $framework 'skills/dev-tdd/SKILL.md') -eq 'core v2') 'Framework mutated'
+}
+Test 'catalogue transition preserves legacy access and completes a full synchronization' {
+    $p=Fixture
+    $old=Join-Path (Split-Path -Parent $p.HubDir) 'old-framework'
+    $new=Join-Path (Split-Path -Parent $p.HubDir) 'new-framework'
+    $contract=Get-Content (Join-Path $PSScriptRoot '../release-contract.json') -Raw|ConvertFrom-Json
+    $contract.CoreSkills=@($contract.CoreSkills|ForEach-Object {$_ -replace '^relay-','ops-'})
+    foreach($name in $contract.CoreSkills){Put $old "skills/$name/SKILL.md" 'old core'|Out-Null}
+    Put $old 'release-contract.json' ($contract|ConvertTo-Json)|Out-Null
+    Assert ((Invoke-SkillSync @p -FrameworkDir $old -Mode Apply).Code -eq 0) 'Legacy installation failed'
+    $contract.CoreSkills=@($contract.CoreSkills|ForEach-Object {$_ -replace '^ops-','relay-'})
+    foreach($name in $contract.CoreSkills){Put $new "skills/$name/SKILL.md" 'new core'|Out-Null}
+    Put $new 'release-contract.json' ($contract|ConvertTo-Json)|Out-Null
+    $applied=Invoke-SkillSync @p -FrameworkDir $new -Mode Apply
+    Assert ($applied.Code -eq 0) ($applied|ConvertTo-Json -Depth 5)
+    Assert ((Read $p.Targets[0] 'ops-session-handoff/SKILL.md') -eq 'old core') 'Legacy access lost'
+    Assert ((Read $p.Targets[0] 'relay-session-handoff/SKILL.md') -eq 'new core') 'Renamed core skill missing'
+    Assert ((Invoke-SkillSync @p -FrameworkDir $new -Mode Verify).Code -eq 0) 'Repeat synchronization differs'
+    $import=Join-Path (Split-Path -Parent $p.HubDir) 'foreign'
+    Put $import 'relay-session-handoff/SKILL.md' 'imported customization'|Out-Null
+    $conflict=Invoke-SkillSync @p -FrameworkDir $new -ImportSources @($import) -Mode Plan
+    Assert ($conflict.Conflicts[0].Reason -eq 'ImportedCoreDivergence') 'Renamed core skill is unprotected during import'
 }
 Test 'incremental rescue inventories the entire affected skill, not unrelated skills' {
     $p=Fixture; Put $p.HubDir 'demo/SKILL.md' 'base' | Out-Null; Put $p.HubDir 'other/SKILL.md' 'other' | Out-Null

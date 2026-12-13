@@ -1,8 +1,8 @@
 ﻿# Stable bootstrap protocol v1. Windows PowerShell 5.1 and PowerShell 7.
 Set-StrictMode -Version 2
 $script:library=Import-Module (Join-Path $PSScriptRoot 'SkillsSync.psm1') -Force -PassThru
-$script:core=@('dev-systematic-debugging','dev-tdd','ops-git-worktrees','ops-project-init','ops-project-migrate','ops-session-handoff')
 # capability: local-channel-v1
+# capability: relay-catalogue-v1
 # (The local channel checks for the line above in the bootstrap: an older bootstrap rejects local manifests.)
 # Local channel Git calls read a repository on this PC (no network): a loaded machine can take more than 5 s to start Git.
 $script:localGit=60
@@ -79,6 +79,7 @@ function Up-Prepare($s,$runner){
         }
     }finally{$zip.Dispose()}
     if($seen.Count -ne $expected.Count){throw 'Incomplete archive.'}
+    Up-AssertReleaseCatalogue (Up-Read (Up-Child $stage 'release-contract.json')) $seen
     $release=@{SchemaVersion=1;Sha=$sha;RepoUrl=$s.Identity.RepoUrl;Channel='stable';VerifiedCI=$true;Files=$files}
     if($local){$release.Channel='local';$release.VerifiedCI=$false;$release.VerifiedLocal=@{Sha=$sha;ProofHash=$s.Candidate.Local.ProofHash}}
     Up-Write (Up-Child $stage '.agent-ops-release.json') $release
@@ -142,7 +143,7 @@ function Up-Recover($s,$taskController){
     if($j.SchemaVersion -ne 1 -or $j.Meta -isnot [hashtable]){throw 'Invalid activation journal.'}
     $backups=New-Object 'Collections.Generic.List[object]';$review=@()
     foreach($a in $j.Files){
-        if($a.Root -notin (@($s.Config.HubDir)+@($s.Config.Targets)) -or ($a.Key -split '/')[0] -notin $script:core){throw 'Activation journal contains an unrelated path.'}
+        if($a.Root -notin (@($s.Config.HubDir)+@($s.Config.Targets)) -or -not (Up-IsPublicSkillName ($a.Key -split '/')[0])){throw 'Activation journal contains an unrelated path.'}
         Up-Child $a.Root $a.Key|Out-Null
         if($a.Before -notmatch '^(-|[a-f0-9]{64})$' -or $a.After -notmatch '^[a-f0-9]{64}$'){throw 'Invalid rollback hash.'}
     }
@@ -183,7 +184,8 @@ function Up-Apply($s,$taskController){
     $clock=[Diagnostics.Stopwatch]::StartNew();$record=@{Sha=$s.Candidate.Sha;Path=$s.Candidate.Path}
     $path=Up-ValidateRelease $s $record
     $engine=Import-Module (Join-Path $path 'scripts/SkillsSync.psm1') -Force -PassThru
-    $invoke=@{HubDir=$s.Config.HubDir;Targets=$s.Config.Targets;StateDir=$s.Config.StateDir;FrameworkDir=$path;SkillNames=$script:core}
+    $skillNames=@(Up-GetReleaseSkillNames (Up-Read (Up-Child $path 'release-contract.json')))
+    $invoke=@{HubDir=$s.Config.HubDir;Targets=$s.Config.Targets;StateDir=$s.Config.StateDir;FrameworkDir=$path;SkillNames=$skillNames}
     # The watcher runs a full synchronization every few minutes; wait for it briefly instead of failing the activation.
     $syncLock=Up-Mutex 'SkillsSync';$owned=Up-Lock $syncLock 10000
     # Contention is transient: report BUSY (retryable) and keep the candidate and the user's approval untouched.

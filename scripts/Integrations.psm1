@@ -10,7 +10,7 @@ Import-Module (Join-Path $PSScriptRoot 'AntigravityPlugin.psm1')
 Import-Module (Join-Path $PSScriptRoot 'ClaudePlugin.psm1')
 Import-Module (Join-Path $PSScriptRoot 'AntigravityPermissions.psm1')
 $script:utf8=New-Object Text.UTF8Encoding($false)
-$script:bootCapability='(?m)^# capability: local-channel-v1\s*$'
+$script:bootCapability='(?m)^# capability: relay-catalogue-v1\s*$'
 
 function In-Read([string]$path){if([IO.File]::Exists($path)){try{return ([IO.File]::ReadAllText($path)|ConvertFrom-Json)}catch{}};return $null}
 function Get-AgentOpsConsent([string]$StateDir,[string]$Name){
@@ -122,8 +122,12 @@ function Update-AgentOpsBootstrap {
     $state=In-Read (Join-Path $StateDir 'update-state.json');$watch=In-Read (Join-Path $StateDir 'watch-config.json')
     if(-not $state -or -not $watch){$res.Status='NOT_INSTALLED';return [pscustomobject]$res}
     $installer=Join-Path ([string]$state.Active.Path) 'install.ps1'
-    if(-not $Runner){$Runner={param($i,$h,$t) & $i -HubDir $h -Targets $t -SkipTask|Out-Null;$LASTEXITCODE}}
-    try{$code=& $Runner $installer ([string]$watch.HubDir) @($watch.Targets);if($code -eq 0 -or $null -eq $code){$res.Code=0;$res.Status='UPDATED'}else{$res.Issues=@("install.ps1 exited with code $code")}}catch{$res.Issues=@($_.Exception.Message)}
+    if(-not $Runner){$Runner={param($i,$options) & $i @options|Out-Null;$LASTEXITCODE}}
+    try{
+        $options=@{RepoUrl=[string]$state.Identity.RepoUrl;TargetDir=[string]$state.Config.InstallRoot;StateDir=$StateDir;RuntimeDir=[string]$state.Config.RuntimeDir;HubDir=[string]$watch.HubDir;Targets=[string[]]$watch.Targets;SkipTask=$true;BootstrapOnly=$true}
+        $code=& $Runner $installer $options
+        if($code -eq 0 -or $null -eq $code){$res.Code=0;$res.Status='UPDATED'}else{$res.Issues=@("install.ps1 exited with code $code")}
+    }catch{$res.Issues=@($_.Exception.Message)}
     return [pscustomobject]$res
 }
 function Set-AgentOpsProjectInitDefer{

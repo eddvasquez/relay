@@ -1,6 +1,7 @@
 # Windows PowerShell 5.1 / PowerShell 7. No external dependencies.
 Set-StrictMode -Version 2
 $script:CoreSkills = @('dev-systematic-debugging','dev-tdd','ops-git-worktrees','ops-project-init','ops-project-migrate','ops-session-handoff')
+$script:RelayCoreSkills = @($script:CoreSkills|ForEach-Object {$_ -replace '^ops-','relay-'})
 $script:Missing = '-'
 
 function ConvertTo-SyncMap($Value) {
@@ -158,7 +159,18 @@ function Save-SyncBlob([string]$StateDir, [string]$Source, [string]$Expected) {
     } finally { if ([IO.File]::Exists($tmp)) { [IO.File]::Delete($tmp) } }
     return $path
 }
-function Get-SyncInventory($Root, $KnownSkills, $Issues, $SkillNames, $Directories) {
+function Get-SyncCoreSkillNames([string]$FrameworkDir){
+    if(-not $FrameworkDir){return $script:CoreSkills}
+    $path=Get-SyncChild $FrameworkDir 'release-contract.json'
+    if(-not [IO.File]::Exists($path)){return $script:CoreSkills}
+    $contract=ConvertFrom-Json ([IO.File]::ReadAllText($path))
+    $names=@($contract.CoreSkills|Sort-Object)
+    foreach($catalogue in @($script:CoreSkills,$script:RelayCoreSkills)){
+        if($names.Count -eq $catalogue.Count -and -not @(Compare-Object $names @($catalogue|Sort-Object) -CaseSensitive).Count){return $catalogue}
+    }
+    throw 'Unsupported framework skill catalogue.'
+}
+function Get-SyncInventory($Root, $KnownSkills, $Issues, $SkillNames, $Directories, $CoreSkillNames) {
     $files = @{}
     if (-not [IO.Directory]::Exists($Root.Path)) {
         if($Root.Role -eq 'framework'){$Issues.Add("Framework directory missing: $($Root.Path)")}
@@ -166,7 +178,7 @@ function Get-SyncInventory($Root, $KnownSkills, $Issues, $SkillNames, $Directori
     }
     $skills = @{}
     if ($Root.Role -eq 'framework') {
-        foreach ($name in $script:CoreSkills) {
+        foreach ($name in $CoreSkillNames) {
             if ($SkillNames.Count -and $name -notin $SkillNames) { continue }
             if (-not [IO.File]::Exists((Join-Path $Root.Path "$name/SKILL.md"))) { $Issues.Add("Framework skill missing: $name") }
             $skills[$name] = $true
@@ -266,6 +278,8 @@ function Invoke-SkillSync {
         foreach ($name in $SkillNames) { if ($name -match '[/\\:]|^\.{1,2}$' -or [string]::IsNullOrWhiteSpace($name)) { throw 'Invalid skill scope.' } }
         $configuration=Get-SkillSyncConfiguration -HubDir $HubDir -Targets $Targets -StateDir $StateDir -FrameworkDir $FrameworkDir
         $HubDir=$configuration.HubDir; $StateDir=$configuration.StateDir; $roots=$configuration.Roots
+        $coreSkillNames=@(Get-SyncCoreSkillNames $configuration.FrameworkDir)
+        $retiredCoreSkills=@($script:CoreSkills|Where-Object {$_ -notin $coreSkillNames})
         if($ImportSources.Count){
             $validated=Get-SkillSyncConfiguration -HubDir $HubDir -Targets (@($configuration.Targets)+@($ImportSources)) -StateDir $StateDir -FrameworkDir $FrameworkDir
             foreach($source in $ImportSources){
@@ -295,7 +309,7 @@ function Invoke-SkillSync {
         $inventories = @{}; $keys = @{}; $directories=New-Object 'Collections.Generic.List[object]'
         foreach ($root in $roots) {
             $scopeKnown=if($root.Role -eq 'import'){@()}else{$known}
-            $inventories[$root.Id] = Get-SyncInventory $root $scopeKnown $issues $SkillNames $directories
+            $inventories[$root.Id] = Get-SyncInventory $root $scopeKnown $issues $SkillNames $directories $coreSkillNames
             foreach ($fileKey in $inventories[$root.Id].Keys) { $keys[$fileKey]=$true }
         }
         foreach ($fileKey in $state.Entries.Keys) { if (-not $SkillNames.Count -or ($fileKey -split '/')[0] -in $SkillNames) { $keys[$fileKey]=$true } }
@@ -330,6 +344,7 @@ function Invoke-SkillSync {
             if (Test-SyncExcluded $fileKey) { continue }
             if ($Mode -in @('Resolve','Prune','Restore') -and $fileKey -ne $Key) { continue }
             $reviewed[$fileKey]=$true
+            $skillName=($fileKey -split '/')[0]
             $entry = if ($state.Entries.ContainsKey($fileKey)) { $state.Entries[$fileKey] } else { $null }
             $observed = @{}; $versions = @{}; $changes = @{}; $missingChange=$false;$importedCoreConflict=$false
             foreach ($root in $roots) {
@@ -338,7 +353,7 @@ function Invoke-SkillSync {
                 if ($hash -ne $script:Missing) { $versions[$hash]=$true }
                 if($root.Role -eq 'import' -and $hash -ne $script:Missing){
                     if($entry -and $entry.Accepted -ne $script:Missing -and $hash -ne $entry.Accepted){$changes[$entry.Accepted]=$true}
-                    if(($fileKey -split '/')[0] -in $script:CoreSkills){
+                    if($skillName -in $coreSkillNames){
                         $framework=@($roots|Where-Object {$_.Role -eq 'framework'})
                         $alreadyAccepted=$entry -and $entry.Accepted -eq $hash
                         if((-not $framework.Count -or -not $inventories[$framework[0].Id].ContainsKey($fileKey) -or $inventories[$framework[0].Id][$fileKey].Hash -ne $hash) -and -not $alreadyAccepted){$importedCoreConflict=$true}
@@ -347,7 +362,10 @@ function Invoke-SkillSync {
                 if ($entry) {
                     $base = if ($entry.Baselines.ContainsKey($root.Id)) { $entry.Baselines[$root.Id] } else { $script:Missing }
                     if ($base -ne $hash) {
-                        if ($hash -eq $script:Missing) { $missingChange=$true }
+                        if ($hash -eq $script:Missing) {
+                            # A retired framework name can still be present as a compatibility copy.
+                            if($root.Role -ne 'framework' -or $skillName -notin $retiredCoreSkills){$missingChange=$true}
+                        }
                         else {
                             $changes[$hash]=$true
                             # Upstream updates must not erase a previously customized core file.

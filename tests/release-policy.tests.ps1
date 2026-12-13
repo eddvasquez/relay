@@ -77,5 +77,31 @@ $published=@(& git -C $source -c core.quotepath=false ls-files)
 $rejected=@($published|Where-Object {-not (Test-LegacyAllowed $_)})
 if($rejected.Count){throw ('Installed bootstraps would reject this release: '+($rejected -join ', '))}
 Write-Host "PASS every published file ($($published.Count)) passes the frozen bootstrap allowlist"
-Write-Host "Release policy: 8 passed. Fixture: $root"
+
+& git -C $root checkout -q -b relay-catalogue $good
+$relayCore=@($legacyCore|ForEach-Object {$_ -replace '^ops-','relay-'})
+foreach($name in $legacyCore|Where-Object {$_ -like 'ops-*'}){
+    & git -C $root mv "skills/$name" ('skills/'+($name -replace '^ops-','relay-'))
+    if($LASTEXITCODE -ne 0){throw "Could not rename fixture skill $name"}
+}
+$contractPath=Join-Path $root 'release-contract.json'
+$contract=Get-Content -LiteralPath $contractPath -Raw|ConvertFrom-Json
+$contract.CoreSkills=$relayCore
+[IO.File]::WriteAllText($contractPath,($contract|ConvertTo-Json))
+& git -C $root add -- release-contract.json
+& git -C $root -c user.name=Tests -c user.email=tests@localhost commit -q -m renamed
+if(Test-LegacyAllowed 'skills/relay-session-handoff/SKILL.md'){throw 'Frozen bootstrap unexpectedly allows a renamed skill'}
+Write-Host 'PASS frozen bootstrap rejects the Relay catalogue'
+$renamed=Get-AgentOpsReleasePolicy -RepositoryPath $root -Commit HEAD
+if($renamed.Code -ne 0 -or $renamed.SkillDefinitions -ne 6){throw ('Bridge rejected the Relay catalogue: '+($renamed.Issues -join '; '))}
+Write-Host 'PASS bridge accepts the exact Relay catalogue'
+
+[IO.Directory]::CreateDirectory((Join-Path $root 'skills/ops-session-handoff'))|Out-Null
+[IO.File]::WriteAllText((Join-Path $root 'skills/ops-session-handoff/extra.md'),'extra fixture')
+& git -C $root add -- skills/ops-session-handoff/extra.md
+& git -C $root -c user.name=Tests -c user.email=tests@localhost commit -q -m mixed
+if((Get-AgentOpsReleasePolicy -RepositoryPath $root -Commit HEAD).Code -eq 0){throw 'Out-of-catalogue skill content accepted'}
+Write-Host 'PASS bridge rejects content from a mixed catalogue'
+
+Write-Host "Release policy: 11 passed. Fixture: $root"
 Remove-TestFixtures $root

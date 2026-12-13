@@ -41,6 +41,27 @@ La versión preparada contiene únicamente archivos del árbol Git del repositor
 
 El bootstrap usa el protocolo de `release-contract.json`. Un contrato incompatible se rechaza y requiere reinstalación explícita; no se intenta ejecutar un formato de estado desconocido. No hay dependencias nuevas de Python ni `uvx`.
 
+**Transición de nombres de skills.** Relay 3.33.0 conserva los seis nombres anteriores y prepara el arranque para reconocer el catálogo con nombres `relay-`. Con 3.33.0 activa, acepta el aviso para actualizar el arranque. Ese paso conserva la versión activa, la configuración del equipo, el hub, los destinos y las tareas programadas. Después puedes elegir cuándo activar una candidata desde el inicio de sesión.
+
+Puedes actualizar el arranque desde PowerShell. Si usas una carpeta de estado personalizada, usa su ruta al definir `$StateDir` en los ejemplos.
+
+```powershell
+$StateDir = Join-Path $env:LOCALAPPDATA 'AgentOps'
+$state = Get-Content -LiteralPath (Join-Path $StateDir 'update-state.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+& (Join-Path $state.Active.Path 'scripts/integrations.ps1') -Action UpdateBootstrap -StateDir $StateDir
+```
+
+Si saltaste la versión puente y el arranque anterior rechaza el catálogo, abre una ventana normal de PowerShell y descarga el [instalador oficial de `stable`](https://raw.githubusercontent.com/eddvasquez/relay/stable/install.ps1). Ejecuta `install.ps1` desde la carpeta donde lo descargaste. Para conservar la configuración personalizada, toma los valores existentes de `watch-config.json` y `update-state.json`.
+
+```powershell
+$StateDir = Join-Path $env:LOCALAPPDATA 'AgentOps'
+$state = Get-Content -LiteralPath (Join-Path $StateDir 'update-state.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$watch = Get-Content -LiteralPath (Join-Path $StateDir 'watch-config.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+& .\install.ps1 -RepoUrl $state.Identity.RepoUrl -TargetDir $state.Config.InstallRoot `
+  -StateDir $StateDir -RuntimeDir $state.Config.RuntimeDir -HubDir $watch.HubDir `
+  -Targets $watch.Targets -SkipTask
+```
+
 ## Puntos de entrada
 
 Desde el checkout instalado:
