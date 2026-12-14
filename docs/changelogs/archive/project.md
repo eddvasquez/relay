@@ -1,5 +1,16 @@
 # Historial de versiones anteriores
 
+## [3.27.0] - 2026-11-28
+### Added
+- `README.md`: verificación previa de `Git` en la guía asistida y sección *Qué puedes pedir en el chat (sin comandos)* (reglas, relevo, credenciales seguras, actualización/reparación y desactivación).
+
+### Changed
+- `README.md`: alinea documentación con la experiencia actual (separa instalación manual/avanzada de la guía sin comandos, resume *Flujo de trabajo* en lenguaje llano, actualiza el estado completo del aprendizaje gobernado y detalla detección automática, protección de credenciales y plantilla de plugin).
+- `TestFixtures.ps1` y `TurnGate.psm1` (`R-011`): al pasar una suite en verde, limpia carpetas previas del mismo prefijo (>10 min); reduce retención de `aoc-*` a 12 h, `aoc-snapshot-*`/`aoc-run-*` a 2 h y `aoc-lock-*.ready` a 1 h; aísla los temporales de `TurnGate` bajo `aoc-run-*`.
+- `ops-session-handoff` `2.15.1`: con perfil `plain`, resume el saludo de inicio (Paso 3) en 2–3 líneas cotidianas orientadas a acción, ocultando hashes, rutas internas y nombres de scripts.
+- `SessionStart.psm1`: añade pauta de saludo breve en 2–3 líneas cotidianas para perfil llano y traducción de bloqueos a causa + opciones claras (`R-009`).
+- `ops-project-migrate` `2.2.1`: al revisar cambios propios en `AGENTS.md` (`AGENTS_REVIEW_REQUIRED`), explicar en lenguaje llano qué hace cada regla antes de decidir.
+
 ## [3.26.0] - 2026-11-28
 ### Added
 - Plantilla de plugin para Claude Code (`templates/claude-plugin/`) y lanzador `scripts/plugin-bootstrap-hook.ps1` para arranque desde el enlace del repositorio con guía de instalación asistida si falta el runtime local.
