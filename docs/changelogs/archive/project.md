@@ -1,5 +1,9 @@
 # Historial de versiones anteriores
 
+## [3.28.0] - 2026-11-28
+### Changed
+- Renombrado visible a **Relay** (antes *Agent Ops Core*) en `README.md`, `SessionStart.psm1`, `plugin-bootstrap-hook.ps1` y `templates/claude-plugin/` (Opción A: conserva rutas internas `~/.agent-ops`, `%LOCALAPPDATA%\AgentOps`, marcadores `agent-ops:begin` y URLs del repositorio sin romper instalaciones actuales).
+
 ## [3.27.0] - 2026-11-28
 ### Added
 - `README.md`: verificación previa de `Git` en la guía asistida y sección *Qué puedes pedir en el chat (sin comandos)* (reglas, relevo, credenciales seguras, actualización/reparación y desactivación).

@@ -4,6 +4,8 @@ Cambios relevantes de la skill `relay-git-worktrees`. Formato [Keep a Changelog]
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-14
+
 ### Changed
 - La skill se publica como relay-git-worktrees y conserva ops-git-worktrees como disparador de compatibilidad.
 

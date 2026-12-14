@@ -4,6 +4,8 @@ Cambios relevantes de la skill `relay-project-migrate`. Formato [Keep a Changelo
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-12-14
+
 ### Changed
 - La skill se publica como relay-project-migrate y conserva ops-project-migrate como disparador de compatibilidad.
 

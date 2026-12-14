@@ -4,6 +4,8 @@ Cambios relevantes de la skill `relay-project-init`. Formato [Keep a Changelog](
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-14
+
 ### Changed
 - La skill se publica como relay-project-init y conserva ops-project-init como disparador de compatibilidad.
 

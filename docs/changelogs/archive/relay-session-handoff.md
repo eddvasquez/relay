@@ -1,5 +1,9 @@
 # Historial de versiones anteriores: relay-session-handoff
 
+## [2.8.0] - 2026-11-24
+### Added
+- «evalúa X» usa `harness-radar.ps1 -Action Evaluate` y se cierra con `-Action Ack -Report`, que exige veredicto; `-Action Coverage` resume lo aprovechado de cada arnés.
+
 ## [2.7.0] - 2026-11-24
 ### Added
 - MODO ENTRADA explica cómo marcar vistos los cambios de documentación del radar (-Source), además de las versiones nuevas o instaladas.

@@ -6,6 +6,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Unreleased]
 
+## [4.0.0] - 2026-12-14
+
 ### Changed
 - Las cuatro skills operativas se publican con nombres relay-. Las instalaciones que pasan por el puente conservan sus copias anteriores. En un ensayo del catálogo por el canal local, 3.33.1 sirve de versión de retorno.
 
@@ -68,7 +70,3 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 ## [3.28.1] - 2026-11-28
 ### Changed
 - URL pública del repositorio actualizada a `https://github.com/eddvasquez/relay` en `install.ps1`, `install.sh`, `README.md`, `scripts/plugin-bootstrap-hook.ps1` y suites de prueba.
-
-## [3.28.0] - 2026-11-28
-### Changed
-- Renombrado visible a **Relay** (antes *Agent Ops Core*) en `README.md`, `SessionStart.psm1`, `plugin-bootstrap-hook.ps1` y `templates/claude-plugin/` (Opción A: conserva rutas internas `~/.agent-ops`, `%LOCALAPPDATA%\AgentOps`, marcadores `agent-ops:begin` y URLs del repositorio sin romper instalaciones actuales).

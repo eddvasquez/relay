@@ -4,6 +4,8 @@ Cambios relevantes de la skill `relay-session-handoff`. Formato [Keep a Changelo
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-12-14
+
 ### Changed
 - La skill se publica como relay-session-handoff y conserva ops-session-handoff como disparador de compatibilidad.
 
@@ -45,7 +47,3 @@ Cambios relevantes de la skill `relay-session-handoff`. Formato [Keep a Changelo
 ## [2.9.0] - 2026-11-24
 ### Added
 - MODO ENTRADA ejecuta el sensor de higiene del proyecto y menciona sus hallazgos en el reporte, sin borrar ni guardar nada sin la aprobación del usuario.
-
-## [2.8.0] - 2026-11-24
-### Added
-- «evalúa X» usa `harness-radar.ps1 -Action Evaluate` y se cierra con `-Action Ack -Report`, que exige veredicto; `-Action Coverage` resume lo aprovechado de cada arnés.

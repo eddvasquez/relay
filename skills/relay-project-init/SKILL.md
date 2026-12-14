@@ -1,6 +1,6 @@
 ---
 name: relay-project-init
-version: 1.3.0
+version: 2.0.0
 description: Inicializa un nuevo proyecto con arquitectura de gobernanza universal, .context/, docs/, AGENTS.md, Git local protegido y validación de respaldo en Google Drive o nube.
 triggers:
   - "relay-project-init"
