@@ -1,8 +1,9 @@
 ---
-name: ops-project-migrate
+name: relay-project-migrate
 version: 2.2.1
 description: Evalúa y migra proyectos existentes a Agent Ops Core mediante un ejecutor verificable en Windows. Conserva memoria, reglas particulares y skills completas; rescata orígenes sin modificarlos, identifica conflictos y deja los cambios locales por defecto.
 triggers:
+  - "relay-project-migrate"
   - "ops-project-migrate"
   - "ops-migrar-proyecto"
   - "project migrate"
@@ -14,7 +15,7 @@ triggers:
 
 ## Alcance y autorización
 
-Esta skill adapta los archivos del proyecto; `ops-session-handoff` inicia y cierra sesiones y `ops-project-init` crea proyectos nuevos. La solicitud de migración autoriza los cambios reversibles necesarios, conservando las decisiones particulares del proyecto. Solicita una decisión concreta si hay reglas contradictorias o versiones divergentes; no elijas una por fecha. No prometas una migración finalizada mientras existan pendientes.
+Esta skill adapta los archivos del proyecto; `relay-session-handoff` inicia y cierra sesiones y `relay-project-init` crea proyectos nuevos. La solicitud de migración autoriza los cambios reversibles necesarios, conservando las decisiones particulares del proyecto. Solicita una decisión concreta si hay reglas contradictorias o versiones divergentes; no elijas una por fecha. No prometas una migración finalizada mientras existan pendientes.
 
 La ejecución verificable cubre Windows. En otros sistemas, limitarse a una auditoría y un plan; no utilizar los instaladores Unix como si ofrecieran las mismas garantías.
 

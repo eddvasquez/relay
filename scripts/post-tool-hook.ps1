@@ -32,7 +32,7 @@ try{
         if($dir -and [IO.Directory]::Exists((Join-Path $dir '.context/test-runs')) -and @(Get-ChildItem -LiteralPath (Join-Path $dir '.context/test-runs') -Filter '*.json' -ErrorAction SilentlyContinue).Count){
             Import-Module (Join-Path $PSScriptRoot 'TurnGate.psm1') -Force
             if(Get-AgentOpsActiveTestRun -ProjectPath $dir){
-                $out=(@{hookSpecificOutput=@{hookEventName='PostToolUse';additionalContext='R-018: Hay pruebas corriendo en segundo plano. No esperes pasivamente; ofrece ahora al usuario con botones que siguiente tarea o diseno adelantar en paralelo (usa ops-git-worktrees si toca codigo).'}}|ConvertTo-Json -Compress -Depth 4)
+                $out=(@{hookSpecificOutput=@{hookEventName='PostToolUse';additionalContext='R-018: Hay pruebas corriendo en segundo plano. No esperes pasivamente; ofrece ahora al usuario con botones que siguiente tarea o diseno adelantar en paralelo (usa relay-git-worktrees si toca codigo).'}}|ConvertTo-Json -Compress -Depth 4)
             }
         }
     }

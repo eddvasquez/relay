@@ -1,8 +1,9 @@
 ---
-name: ops-project-init
+name: relay-project-init
 version: 1.3.0
 description: Inicializa un nuevo proyecto con arquitectura de gobernanza universal, .context/, docs/, AGENTS.md, Git local protegido y validación de respaldo en Google Drive o nube.
 triggers:
+  - "relay-project-init"
   - "ops-project-init"
   - "ops-crear-proyecto"
   - "init project"
@@ -10,7 +11,7 @@ triggers:
   - "inicializar proyecto"
 ---
 
-# Skill: Inicializador de Proyecto con Gobernanza Universal (`ops-project-init`)
+# Skill: Inicializador de Proyecto con Gobernanza Universal (`relay-project-init`)
 
 ## FASE 1: ENTREVISTA BLOQUEANTE
 Detente y haz ÚNICAMENTE estas 4 preguntas, una por mensaje y cada una con opciones (la recomendada primero) y respuesta libre (R-003), antes de crear archivos o generar código:

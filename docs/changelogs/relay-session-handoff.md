@@ -1,8 +1,11 @@
-# Changelog: ops-session-handoff
+# Changelog: relay-session-handoff
 
-Cambios relevantes de la skill `ops-session-handoff`. Formato [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/), versionado [SemVer](https://semver.org/lang/es/). Archivo de mantenimiento: no se carga al usar la skill.
+Cambios relevantes de la skill `relay-session-handoff`. Formato [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/), versionado [SemVer](https://semver.org/lang/es/). Archivo de mantenimiento: no se carga al usar la skill.
 
 ## [Unreleased]
+
+### Changed
+- La skill se publica como relay-session-handoff y conserva ops-session-handoff como disparador de compatibilidad.
 
 ## [2.16.0] - 2026-12-12
 ### Changed

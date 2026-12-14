@@ -1,6 +1,6 @@
 # Actualizaciones verificadas al inicio de sesión (Windows)
 
-El inicio se integra en `ops-session-handoff` MODO ENTRADA. No detecta por sí solo la apertura de cualquier chat: cada anfitrión debe ejecutar ese protocolo. La pregunta pertenece al asistente o interfaz anfitriona; los procesos ocultos no usan `Read-Host` ni eligen por el usuario.
+El inicio se integra en `relay-session-handoff` MODO ENTRADA. No detecta por sí solo la apertura de cualquier chat: cada anfitrión debe ejecutar ese protocolo. La pregunta pertenece al asistente o interfaz anfitriona; los procesos ocultos no usan `Read-Host` ni eligen por el usuario.
 
 ## Decisiones del usuario
 
@@ -41,7 +41,7 @@ La versión preparada contiene únicamente archivos del árbol Git del repositor
 
 El bootstrap usa el protocolo de `release-contract.json`. Un contrato incompatible se rechaza y requiere reinstalación explícita; no se intenta ejecutar un formato de estado desconocido. No hay dependencias nuevas de Python ni `uvx`.
 
-**Transición de nombres de skills.** Relay 3.33.0 conserva los seis nombres anteriores y prepara el arranque para reconocer el catálogo con nombres `relay-`. Con 3.33.0 activa, acepta el aviso para actualizar el arranque. Ese paso conserva la versión activa, la configuración del equipo, el hub, los destinos y las tareas programadas. Después puedes elegir cuándo activar una candidata desde el inicio de sesión.
+**Transición de nombres de skills.** Los nombres relay- identifican las cuatro skills operativas del catálogo. Antes de activarlo en una instalación con los nombres anteriores, pon al día el arranque. La actualización conserva la configuración, el hub, las réplicas y las copias con nombres anteriores. Para ensayar el renombrado por el canal local, activa primero Relay 3.33.1 desde estable. Durante ese ensayo, el comando `publish-local.ps1 -Revert` vuelve a la versión 3.33.1 verificada.
 
 Puedes actualizar el arranque desde PowerShell. Si usas una carpeta de estado personalizada, usa su ruta al definir `$StateDir` en los ejemplos.
 

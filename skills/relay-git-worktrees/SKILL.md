@@ -1,8 +1,9 @@
 ---
-name: ops-git-worktrees
+name: relay-git-worktrees
 version: 1.1.0
 description: Procedimiento para crear, gestionar y limpiar directorios de trabajo paralelos con git worktree de forma segura en Windows, macOS y Linux sin colisiones ni bloqueos de ramas.
 triggers:
+  - "relay-git-worktrees"
   - "ops-git-worktrees"
   - "git worktree"
   - "ramas paralelas"

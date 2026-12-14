@@ -1,8 +1,11 @@
-# Changelog: ops-project-init
+# Changelog: relay-project-init
 
-Cambios relevantes de la skill `ops-project-init`. Formato [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/), versionado [SemVer](https://semver.org/lang/es/). Archivo de mantenimiento: no se carga al usar la skill.
+Cambios relevantes de la skill `relay-project-init`. Formato [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/), versionado [SemVer](https://semver.org/lang/es/). Archivo de mantenimiento: no se carga al usar la skill.
 
 ## [Unreleased]
+
+### Changed
+- La skill se publica como relay-project-init y conserva ops-project-init como disparador de compatibilidad.
 
 ## [1.3.0] - 2026-12-12
 ### Changed

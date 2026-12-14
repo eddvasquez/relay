@@ -6,6 +6,9 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Unreleased]
 
+### Changed
+- Las cuatro skills operativas se publican con nombres relay-. Las instalaciones que pasan por el puente conservan sus copias anteriores. En un ensayo del catálogo por el canal local, 3.33.1 sirve de versión de retorno.
+
 ## [3.33.1] - 2026-12-13
 
 ### Fixed

@@ -19,10 +19,10 @@ scratch/
 /skills/*
 !/skills/dev-systematic-debugging/
 !/skills/dev-tdd/
-!/skills/ops-git-worktrees/
-!/skills/ops-project-init/
-!/skills/ops-project-migrate/
-!/skills/ops-session-handoff/
+!/skills/relay-git-worktrees/
+!/skills/relay-project-init/
+!/skills/relay-project-migrate/
+!/skills/relay-session-handoff/
 !/skills/scripts/
 !/skills/pull_replica_to_hub.bat
 !/skills/setup_ai_skills_machine.bat

@@ -1,8 +1,11 @@
-# Changelog: ops-project-migrate
+# Changelog: relay-project-migrate
 
-Cambios relevantes de la skill `ops-project-migrate`. Formato [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/), versionado [SemVer](https://semver.org/lang/es/). Archivo de mantenimiento: no se carga al usar la skill.
+Cambios relevantes de la skill `relay-project-migrate`. Formato [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/), versionado [SemVer](https://semver.org/lang/es/). Archivo de mantenimiento: no se carga al usar la skill.
 
 ## [Unreleased]
+
+### Changed
+- La skill se publica como relay-project-migrate y conserva ops-project-migrate como disparador de compatibilidad.
 
 ## [2.2.1] - 2026-11-28
 ### Changed

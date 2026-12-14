@@ -70,3 +70,10 @@ function Test-InTestShard([int]$Index,[string]$Shard){
     if($Shard -notmatch '^([1-9][0-9]*)/([1-9][0-9]*)$' -or [int]$Matches[1] -gt [int]$Matches[2]){throw "Invalid shard '$Shard': use k/n with 1 <= k <= n."}
     return ((($Index-1) % [int]$Matches[2]) -eq ([int]$Matches[1]-1))
 }
+
+# The upgrade and recovery fixtures deliberately start with the pre-rename public catalogue.
+function Copy-TestLegacyReleaseContract([string]$Source,[string]$Destination){
+    $contract=[IO.File]::ReadAllText((Join-Path $Source 'release-contract.json'))|ConvertFrom-Json
+    $contract.CoreSkills=@($contract.CoreSkills|ForEach-Object {$_ -replace '^relay-','ops-'})
+    [IO.File]::WriteAllText((Join-Path $Destination 'release-contract.json'),($contract|ConvertTo-Json))
+}

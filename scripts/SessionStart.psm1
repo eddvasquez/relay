@@ -115,7 +115,7 @@ function Get-AgentOpsSessionBrief {
     $root=Ss-Root $ProjectPath
     if(-not (Ss-Governed $root)){
         if($Source -ne 'compact' -and (Ss-CanOfferInit $root $StateDir)){
-            return "Relay · esta carpeta ($root) aún no usa Relay. Si el usuario quiere empezar a usarlo aquí, explícale en lenguaje llano que puedes preparar la memoria del proyecto (ops-project-init) o recordar no volver a preguntar en esta carpeta con integrations.ps1 -Action DeferProjectInit -ProjectPath `"$root`"."
+            return "Relay · esta carpeta ($root) aún no usa Relay. Si el usuario quiere empezar a usarlo aquí, explícale en lenguaje llano que puedes preparar la memoria del proyecto (relay-project-init) o recordar no volver a preguntar en esta carpeta con integrations.ps1 -Action DeferProjectInit -ProjectPath `"$root`"."
         }
         return ''
     }
@@ -126,7 +126,7 @@ function Get-AgentOpsSessionBrief {
     }elseif($Source -eq 'resume'){
         $out.Add('Sesión reanudada: si en esta conversación aún no se hizo el MODO ENTRADA, hazlo antes de tocar archivos; si ya se hizo, vuelve a auditar Git (git status -s) antes de continuar.')
     }else{
-        $out.Add('Este proyecto sigue AGENTS.md. Antes de tocar archivos o escribir código, haz el MODO ENTRADA con la skill ops-session-handoff (Paso 0 de actualización, lectura de AGENTS.md y .context/, auditoría Git y reporte de 5 puntos) y espera la confirmación explícita del usuario.')
+        $out.Add('Este proyecto sigue AGENTS.md. Antes de tocar archivos o escribir código, haz el MODO ENTRADA con la skill relay-session-handoff (Paso 0 de actualización, lectura de AGENTS.md y .context/, auditoría Git y reporte de 5 puntos) y espera la confirmación explícita del usuario.')
     }
     $out.Add('Destilación silenciosa (Protocolo 4): observa cada corrección del usuario (qué falló -> corrección -> verificación) para clasificarla al cierre en su destino más ligero con session-distill.ps1 si hubo señal.')
     if($Source -ne 'compact'){$out.Add('Lenguaje y bloqueos (R-009): en perfil llano, resume el inicio en 2-3 líneas cotidianas (dónde quedamos, cambios pendientes y qué sigue), sin hashes ni rutas internas; ante cualquier bloqueo de seguridad o verificación, explica primero qué se protegió y ofrece opciones claras.')}
@@ -138,7 +138,7 @@ function Get-AgentOpsSessionBrief {
         $did=Ss-SinceCheckpoint $root $StateDir;if($did){$facts.Add($did)}
     }
     if(Ss-PendingUpdate $StateDir){$facts.Add('- Hay una actualización verificada del marco pendiente de decisión: preséntala en el Paso 0.')}
-    if($Source -ne 'compact' -and (Ss-OutdatedAgents $root)){$facts.Add('- AGENTS.md está desactualizado: sugiere al usuario poner al día el proyecto con migración (ops-project-migrate) en lenguaje llano; si aparece AGENTS_REVIEW_REQUIRED, explica cada cambio propio en lenguaje llano antes de decidir.')}
+    if($Source -ne 'compact' -and (Ss-OutdatedAgents $root)){$facts.Add('- AGENTS.md está desactualizado: sugiere al usuario poner al día el proyecto con migración (relay-project-migrate) en lenguaje llano; si aparece AGENTS_REVIEW_REQUIRED, explica cada cambio propio en lenguaje llano antes de decidir.')}
     try{
         if(-not (Get-Module ActivityLog)){Import-Module (Join-Path $PSScriptRoot 'ActivityLog.psm1') -Force}
         $cw=Get-AgentOpsConcurrentWriters -StateDir $StateDir -ProjectPath $root -CurrentHarness $Harness -WindowMinutes 15

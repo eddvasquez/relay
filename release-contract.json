@@ -4,9 +4,9 @@
   "CoreSkills": [
     "dev-systematic-debugging",
     "dev-tdd",
-    "ops-git-worktrees",
-    "ops-project-init",
-    "ops-project-migrate",
-    "ops-session-handoff"
+    "relay-git-worktrees",
+    "relay-project-init",
+    "relay-project-migrate",
+    "relay-session-handoff"
   ]
 }

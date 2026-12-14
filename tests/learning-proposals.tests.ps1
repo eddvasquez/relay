@@ -252,6 +252,34 @@ Test 'Get-SkillPruningCandidates guards cold-start, protects core/always_keep, d
     $app=Invoke-LearningProposalApply -HubPath $hub -Path $pr.EmittedProposals[0] -ApprovedBlocks @(1)
     Assert ($app.Code -eq 0 -and $app.Status -eq 'APPLIED' -and -not (Test-Path $oldDir) -and (Test-Path (Join-Path $hub 'proposals/archived/google-ads-palabras-clave-nuevas/SKILL.md'))) ($app|ConvertTo-Json -Depth 4)
 }
+Test 'learning protects the renamed official skills and their compatibility copies' {
+    $hub=Hub 0
+    $names=@('ops-session-handoff','relay-session-handoff','relay-git-worktrees','relay-project-init','relay-project-migrate')
+    foreach($name in $names){
+        $dir=Join-Path $hub $name
+        [IO.Directory]::CreateDirectory($dir)|Out-Null
+        [IO.File]::WriteAllLines((Join-Path $dir 'SKILL.md'),@('---',"name: $name",'version: 1.0.0','description: Official test skill','---'))
+    }
+    $report=Get-SkillPruningCandidates -HubPath $hub
+    $protected=@($report.Candidates|Where-Object Status -EQ 'PROTECTED'|Select-Object -ExpandProperty Skill)
+    Assert (@(Compare-Object $names $protected).Count -eq 0) ($report|ConvertTo-Json -Depth 5)
+    $catalogue=Test-SkillCatalog -HubPath $hub -Strict
+    Assert ($catalogue.Code -eq 0 -and $catalogue.Summary.HubSkills -eq 0) ($catalogue|ConvertTo-Json -Depth 5)
+    $custom='custom-session-handoff'
+    $dir=Join-Path $hub $custom
+    [IO.Directory]::CreateDirectory($dir)|Out-Null
+    [IO.File]::WriteAllLines((Join-Path $dir 'SKILL.md'),@('---',"name: $custom",'version: 1.0.0','description: Official test skill','---'))
+    $catalogue=Test-SkillCatalog -HubPath $hub -Strict
+    $officialPair=@('ops-session-handoff','relay-session-handoff')
+    $overlap=@($catalogue.Overlaps|Where-Object {$_.SkillA -in $officialPair -and $_.SkillB -in $officialPair})
+    Assert ($overlap.Count -eq 0) 'Official compatibility aliases should not warn about their deliberate overlap'
+    $overlap=@($catalogue.Overlaps|Where-Object {$_.SkillA -eq $custom -or $_.SkillB -eq $custom})
+    Assert ($overlap.Count -gt 0) 'Overlaps involving unrelated skills must still be reported'
+    [IO.File]::WriteAllLines((Join-Path $hub 'ops-session-handoff/SKILL.md'),@('---','name: ops-session-handoff','version: 1.0.0','description: Official test skill customized','---'))
+    $catalogue=Test-SkillCatalog -HubPath $hub -Strict
+    $overlap=@($catalogue.Overlaps|Where-Object {$_.SkillA -in $officialPair -and $_.SkillB -in $officialPair})
+    Assert ($overlap.Count -eq 1) 'A customized compatibility copy must still be eligible for overlap review'
+}
 Test 'Test-SkillCatalog parses multiline YAML, detects containment + Jaccard overlaps across hub and core, and distinguishes errors vs warnings' {
     $hub=Hub 2;$fw=Join-Path $base ('fw2-'+[guid]::NewGuid().ToString('N').Substring(0,6));$fwSkills=Join-Path $fw 'skills'
     [IO.Directory]::CreateDirectory((Join-Path $fwSkills 'dev-tdd'))|Out-Null

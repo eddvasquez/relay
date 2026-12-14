@@ -315,7 +315,7 @@ function Test-AgentOpsTurnGate {
     $running=Tg-RunningFor $root $fp.Fingerprint
     if($running){
         $res.Status='RUNNING'
-        $res.Reason="Agent Ops: las pruebas de este estado ya están corriendo (desde $(([datetime]$running.StartedUtc).ToLocalTime().ToString('HH:mm'))). No esperes pasivamente (ni digas que vas a esperar): ofrece ya con botones qué siguiente tarea o diseño adelantar en paralelo (usa ops-git-worktrees si toca código) (R-015, R-018)."
+        $res.Reason="Agent Ops: las pruebas de este estado ya están corriendo (desde $(([datetime]$running.StartedUtc).ToLocalTime().ToString('HH:mm'))). No esperes pasivamente (ni digas que vas a esperar): ofrece ya con botones qué siguiente tarea o diseño adelantar en paralelo (usa relay-git-worktrees si toca código) (R-015, R-018)."
         return [pscustomobject]$res
     }
     $returns=0;if([IO.File]::Exists($counter)){try{$returns=[int](([IO.File]::ReadAllText($counter)|ConvertFrom-Json).Returns)}catch{}}

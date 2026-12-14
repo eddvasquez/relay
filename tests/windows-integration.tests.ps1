@@ -120,7 +120,8 @@ Test 'task lifecycle uses hidden logon action and refuses an unrelated task (moc
 }
 Test 'explicit local development install never auto-pulls; existing non-Git folder preserved' {
     $remote=Join-Path $base 'remote';[IO.Directory]::CreateDirectory($remote)|Out-Null
-    foreach($name in @('install.ps1','update.ps1','scripts','release-contract.json')){Copy-Item -LiteralPath (Join-Path $repo $name) -Destination $remote -Recurse}
+    foreach($name in @('install.ps1','update.ps1','scripts')){Copy-Item -LiteralPath (Join-Path $repo $name) -Destination $remote -Recurse}
+    Copy-TestLegacyReleaseContract $repo $remote
     foreach($name in @('dev-systematic-debugging','dev-tdd','ops-git-worktrees','ops-project-init','ops-project-migrate','ops-session-handoff')){
         $dir=Join-Path $remote "skills/$name";[IO.Directory]::CreateDirectory($dir)|Out-Null
         [IO.File]::WriteAllText((Join-Path $dir 'SKILL.md'),'upstream v1')

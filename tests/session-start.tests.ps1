@@ -67,8 +67,13 @@ Test 'outside a governed project nothing is said' {
 }
 Test 'in a governed project the brief requires MODO ENTRADA before touching files' {
     $p=Governed;$b=Get-AgentOpsSessionBrief -ProjectPath $p -StateDir (State)
-    Assert ($b -match 'MODO ENTRADA' -and $b -match 'ops-session-handoff' -and $b -match 'confirmaci') $b
+    Assert ($b -match 'MODO ENTRADA' -and $b -match 'relay-session-handoff' -and $b -match 'confirmaci') $b
     Assert ($b -notmatch 'Regla retirada') 'Retired rule leaked into the startup brief'
+}
+Test 'a fresh project is offered the current Relay init skill' {
+    $p=NewDir 'fresh'
+    $b=Get-AgentOpsSessionBrief -ProjectPath $p -StateDir (State)
+    Assert ($b -match 'relay-project-init') "Missing the current init skill: $b"
 }
 Test 'the brief counts uncommitted files and points to a pending verified update' {
     $p=Governed;Put $p 'nuevo.txt' 'x';Put $p 'otro.txt' 'y'
@@ -195,7 +200,7 @@ Test 'when a governed project has an outdated AGENTS.md, SessionStart notices mi
     [IO.File]::WriteAllText((Join-Path $st 'update-state.json'),'{"Active":{"Sha":"abc"}}',$utf8)
     Put $proj 'AGENTS.md' "# Protocolo`n### Protocolo 1 (MODO ENTRADA)`n"
     $b=Get-AgentOpsSessionBrief -ProjectPath $proj -StateDir $st -Source startup
-    Assert ($b -match 'migraci[oó]n|poner al d[ií]a|ops-project-migrate') "Missing migration notice: $b"
+    Assert ($b -match 'relay-project-migrate') "Missing migration notice: $b"
 }
 Test 'the before-compaction adapter answers plain text with accents, never blocks, and fails open' {
     $p=Governed

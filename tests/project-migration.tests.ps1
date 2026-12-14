@@ -13,7 +13,10 @@ function Fixture {
     $root=Join-Path $base ([guid]::NewGuid().ToString('N'));$frame=Join-Path $root 'frame';$project=Join-Path $root 'project'
     [IO.Directory]::CreateDirectory($frame)|Out-Null;[IO.Directory]::CreateDirectory($project)|Out-Null
     Copy-Item (Join-Path $source 'templates') $frame -Recurse
-    foreach($name in @('dev-systematic-debugging','dev-tdd','ops-git-worktrees','ops-project-init','ops-project-migrate','ops-session-handoff')){
+    $contractPath=Join-Path $source 'release-contract.json'
+    $contract=[IO.File]::ReadAllText($contractPath)|ConvertFrom-Json
+    Copy-Item -LiteralPath $contractPath -Destination $frame
+    foreach($name in $contract.CoreSkills){
         $dir=Join-Path $frame ('skills/'+$name);[IO.Directory]::CreateDirectory($dir)|Out-Null
         Copy-Item (Join-Path $source ('skills/'+$name+'/SKILL.md')) $dir
     }
@@ -241,7 +244,7 @@ Test 'conflicting imports are rescued without changing metadata or sources' {
     Assert ($manifest.Complete -and @($manifest.Files|Where-Object {$_.Key -eq 'demo/SKILL.md'}).Count -eq 2) 'Conflict versions missing'
 }
 Test 'legacy public definitions cannot override the verified catalogue' {
-    $f=Fixture;$d=Join-Path $f.ProjectPath 'skills/ops-session-handoff';[IO.Directory]::CreateDirectory($d)|Out-Null
+    $f=Fixture;$d=Join-Path $f.ProjectPath 'skills/relay-session-handoff';[IO.Directory]::CreateDirectory($d)|Out-Null
     [IO.File]::WriteAllText((Join-Path $d 'SKILL.md'),'old public definition')
     $r=Invoke-ProjectMigration @f -Mode Apply
     Assert ($r.Code -eq 2 -and @($r.Conflicts|Where-Object {$_.Reason -eq 'ImportedCoreDivergence'}).Count -eq 1) 'Old core was accepted'

@@ -1,8 +1,9 @@
 ---
-name: ops-session-handoff
+name: relay-session-handoff
 version: 2.16.0
 description: Protocolo de Recepción (MODO ENTRADA) y Cierre de Turno (MODO SALIDA) con auditoría Git, actualizaciones verificadas al inicio de sesión y mandato anti-racionalización.
 triggers:
+  - "relay-session-handoff"
   - "ops-session-handoff"
   - "ops-gestion-relevo"
   - "session handoff"
@@ -12,7 +13,7 @@ triggers:
   - "modo salida"
 ---
 
-# Skill: Gestión de Relevo y Sesiones (`ops-session-handoff`)
+# Skill: Gestión de Relevo y Sesiones (`relay-session-handoff`)
 
 ## MODO A: RECEPCIÓN DE TURNO (`MODO ENTRADA`)
 **PROHIBIDO modificar archivos o escribir código antes de que el usuario apruebe este reporte.**
@@ -46,7 +47,7 @@ Se ejecuta también al retomar un chat antiguo, porque MODO ENTRADA corre en cad
    - si `AGENTS.md` se actualiza solo (bloque gestionado sin editar) o necesita revisión (`AGENTS_REVIEW_REQUIRED`, con `AgentsProposal`);
    - la garantía: nada fuera de esos archivos cambia, el contenido previo queda respaldado y se puede revertir con `-Mode Rollback -Journal <JournalId>`.
 4. Preguntar: **Migrar ahora**, **Más tarde** (se volverá a ofrecer en la próxima sesión) o **No para esta versión** (`-Mode Defer`, que se recuerda en el estado privado, nunca en el proyecto). Esperar respuesta explícita; el silencio no elige.
-5. "Migrar ahora" sigue `ops-project-migrate`. Al terminar, informar del `JournalId` y, si el proyecto usa Git, del `RestoreRef`.
+5. "Migrar ahora" sigue `relay-project-migrate`. Al terminar, informar del `JournalId` y, si el proyecto usa Git, del `RestoreRef`.
 
 ### Paso 0c: Integraciones (una pregunta como mucho)
 Si el aviso de inicio pide una decisión de integración (permiso de Codex o arranque desactualizado), haz como mucho una pregunta, con botones y en lenguaje llano, y registra la respuesta con `& "$ActivePath/scripts/integrations.ps1" -Action Consent -Name codex-profile -Answer yes|no` o, tras un sí, `-Action UpdateBootstrap`. Si todo va bien, no digas nada.
@@ -58,7 +59,7 @@ Este inicio se ejecuta al invocar MODO ENTRADA; detectar la apertura de cualquie
 2. Revisa las skills disponibles en tu arnés activo (`.gemini`, `.claude`, `.agents`). Las skills críticas (`dev-tdd`, `dev-systematic-debugging` y las que declare `reglas_proyecto.md` como «Skill crítica») se invocan ante cualquier posibilidad de que apliquen (≥ 1 %); el resto, cuando la tarea entra en el dominio que declara su descripción (Protocolo 3). Aplica el **Principio Anti-Racionalización**:
    - Si la tarea involucra investigar o corregir un error: es **mandatorio** invocar `dev-systematic-debugging` (prohibido parchar a ciegas).
    - Si involucra diseñar o construir componentes de software: es **mandatorio** invocar `dev-tdd` (Red-Green-Refactor).
-   - Si involucra tareas simultáneas o ramas paralelas: evaluar `ops-git-worktrees`.
+   - Si involucra tareas simultáneas o ramas paralelas: evaluar `relay-git-worktrees`.
    - *Queda prohibido evadir skills con pretextos de premura o "cambio pequeño".*
 
 ### Paso 2: Auditoría Física en Git
@@ -89,7 +90,7 @@ La sesión puede terminar sin aviso: por cuota, por contexto o por un cierre. Pa
 - Si el arnés muestra la cuota restante y baja de ~10 %, no empieces pasos nuevos. Haz el checkpoint y el **MODO SALIDA MÍNIMO**: `checkpoint.ps1 -Close` y commit de relevo de `.context/`, sin lecciones ni aprendizaje. Quien reciba la sesión completa el resto.
 
 ## DURANTE LA SESIÓN: ESPERAS Y TRABAJO EN PARALELO
-- **Nunca esperar pasivamente** a que terminen pruebas o tareas en segundo plano (sin importar su duración): en el mismo turno en que se lanzan, avisar **una vez** qué corre y qué queda bloqueado, y ofrecer inmediatamente con botones una o dos tareas concretas para adelantar en paralelo (diseño, pruebas TDD o la siguiente tarea usando `ops-git-worktrees` si toca código), además de «esperamos». Nada de avisos repetidos. Plantilla en `references/lenguaje.md`.
+- **Nunca esperar pasivamente** a que terminen pruebas o tareas en segundo plano (sin importar su duración): en el mismo turno en que se lanzan, avisar **una vez** qué corre y qué queda bloqueado, y ofrecer inmediatamente con botones una o dos tareas concretas para adelantar en paralelo (diseño, pruebas TDD o la siguiente tarea usando `relay-git-worktrees` si toca código), además de «esperamos». Nada de avisos repetidos. Plantilla en `references/lenguaje.md`.
 
 ## ACEPTACIÓN: LO PEDIDO, NO OTRA COSA
 - Al recibir una solicitud sustancial: `& "$ActivePath/scripts/acceptance.ps1" -Action New -Request <archivo con la petición literal> -Criteria <3-7 criterios verificables> -Invariants <lo que no se toca: promesa, mecanismo, precio, garantía, público, tono, frases; con " | patrón" cuando se pueda> -Sources <brief u oferta>`.

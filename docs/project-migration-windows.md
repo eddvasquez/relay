@@ -1,6 +1,6 @@
 # Migración de proyectos existentes (Windows)
 
-El marco global actualiza sus herramientas y skills; cada proyecto conserva su propia memoria y sus reglas. `ops-project-migrate` dirige la revisión y usa un ejecutor verificable. La ejecución requiere una instalación administrada válida; un hub nuevo no sustituye una configuración ausente o dañada. macOS y Linux quedan limitados a auditoría y planificación.
+El marco global actualiza sus herramientas y skills; cada proyecto conserva su propia memoria y sus reglas. `relay-project-migrate` dirige la revisión y usa un ejecutor verificable. La ejecución requiere una instalación administrada válida; un hub nuevo no sustituye una configuración ausente o dañada. macOS y Linux quedan limitados a auditoría y planificación.
 
 Inicia MODO ENTRADA, resuelve cualquier actualización o recuperación del marco y conserva el `ActivePath` devuelto. La herramienta nueva vive dentro de esa versión, no necesariamente dentro del bootstrap instalado:
 

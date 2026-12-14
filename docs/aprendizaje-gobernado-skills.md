@@ -10,7 +10,7 @@ Recomiendo que Agent Ops Core aprenda con fichas de propuesta que tú apruebas p
 - **La evidencia avala la intervención humana.** En SkillsBench, las skills curadas suben 16 puntos y las autogeneradas no aportan nada. Hermes, el arnés más automático, necesitó un curador porque sin él acumula «docenas de casi-duplicados».
 - **La propuesta:** capturar en el momento desde cualquier arnés, triar con una escalera de cinco destinos, presentar una ficha con diff por bloques, aplicar solo lo aprobado con SemVer y changelog, y podar cada trimestre.
 - **Contra la acumulación:** techo inicial de 25 skills, umbral de cuatro condiciones para crear y cambios pequeños por ítem, nunca reescrituras completas (ACE muestra que reescribir colapsa el contexto).
-- **Sin skill nueva:** el circuito se añade a `ops-session-handoff` y a scripts del hub, y exige revisar el Protocolo 3.
+- **Sin skill nueva:** el circuito se añade a `relay-session-handoff` y a scripts del hub, y exige revisar el Protocolo 3.
 
 ## Requisitos acordados
 
@@ -112,7 +112,7 @@ El techo de 25 es un punto de partida, no una cifra medida: se ajusta cuando hay
 
 ## Propuesta de arquitectura para Agent Ops Core
 
-Un circuito en cinco etapas (capturar, triar, fichar, decidir y aplicar) que vive en archivos del hub y en scripts de terminal, sin crear ninguna skill nueva: se amplía `ops-session-handoff`.
+Un circuito en cinco etapas (capturar, triar, fichar, decidir y aplicar) que vive en archivos del hub y en scripts de terminal, sin crear ninguna skill nueva: se amplía `relay-session-handoff`.
 
 ```mermaid
 flowchart LR
@@ -156,7 +156,7 @@ Un sexto proceso, la **poda trimestral**, lee el registro de uso y genera fichas
 
 - Protocolo 3: cambiar «≥ 1 % de probabilidad» por «la tarea entra en el dominio que declara la descripción de la skill». Así se mantiene la obligación donde aplica y se deja razonar fuera de ella.
 - Protocolo 4: sustituir «proponer destilación» por el circuito completo, con la escalera y el umbral como requisito.
-- Protocolo 6 y `ops-session-handoff` MODO SALIDA: añadir capturar, triar y presentar fichas pendientes, y registrar el uso.
+- Protocolo 6 y `relay-session-handoff` MODO SALIDA: añadir capturar, triar y presentar fichas pendientes, y registrar el uso.
 
 **Fases de implementación**, todas con `dev-tdd`:
 

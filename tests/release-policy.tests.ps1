@@ -7,7 +7,7 @@ $root=Join-Path ([IO.Path]::GetTempPath()) ('aoc-policy-'+[guid]::NewGuid().ToSt
 . (Join-Path $PSScriptRoot 'TestFixtures.ps1')
 [IO.Directory]::CreateDirectory($root)|Out-Null
 Copy-Item -LiteralPath (Join-Path $source 'scripts') -Destination $root -Recurse
-Copy-Item -LiteralPath (Join-Path $source 'release-contract.json') -Destination $root
+Copy-TestLegacyReleaseContract $source $root
 foreach($name in @('dev-systematic-debugging','dev-tdd','ops-git-worktrees','ops-project-init','ops-project-migrate','ops-session-handoff')){
     $dir=Join-Path $root "skills/$name";[IO.Directory]::CreateDirectory($dir)|Out-Null;[IO.File]::WriteAllText((Join-Path $dir 'SKILL.md'),'public fixture')
 }
@@ -61,8 +61,8 @@ Write-Host 'PASS release policy accepts CHANGELOG.md, VERSION and changelogs/'
 if((Get-AgentOpsReleasePolicy -RepositoryPath $root -Commit HEAD).Code -eq 0){throw 'Non-markdown changelog file accepted'}
 Write-Host 'PASS release policy rejects non-markdown files under changelogs/'
 # Installed bootstraps never update and verify every new release with their own frozen allowlist.
-# This copy is the allowlist of the oldest supported bootstrap (c34512f). Every file the repository
-# publishes must pass it, or existing installations reject the update ("Unexpected/private file").
+# This is the frozen pre-bridge allowlist (c34512f). It must reject only the newly named
+# public skill paths in the current catalogue; the bridge must admit every published path.
 $legacyCore=@('dev-systematic-debugging','dev-tdd','ops-git-worktrees','ops-project-init','ops-project-migrate','ops-session-handoff')
 function Test-LegacyAllowed([string]$path){
     if($path -match '(^|/)[^/]*\.env($|\.)|(^|/)(credentials|secrets)(\.|/)|(^|/)[^/]*(token|credential|secret)[^/]*\.(json|toml|ya?ml|key|pem|pfx|p12)$|\.py[co]$|(^|/)__pycache__/'){return $false}
@@ -74,9 +74,15 @@ function Test-LegacyAllowed([string]$path){
     return ($path -match '^(scripts|templates|tests|docs|\.github)/' -or $path -in @('.gitignore','README.md','LICENSE','install.ps1','install.sh','update.ps1','update.sh','release-contract.json'))
 }
 $published=@(& git -C $source -c core.quotepath=false ls-files)
+$renamedPaths=@($published|Where-Object {$_ -cmatch '^skills/relay-(git-worktrees|project-init|project-migrate|session-handoff)/'})
 $rejected=@($published|Where-Object {-not (Test-LegacyAllowed $_)})
-if($rejected.Count){throw ('Installed bootstraps would reject this release: '+($rejected -join ', '))}
-Write-Host "PASS every published file ($($published.Count)) passes the frozen bootstrap allowlist"
+if(-not $renamedPaths.Count -or @(Compare-Object $renamedPaths $rejected -CaseSensitive).Count){
+    throw ('Frozen bootstrap must reject exactly the renamed public paths: '+($rejected -join ', '))
+}
+$coordinator=Get-Module UpdateCoordinator | Where-Object Path -EQ (Join-Path $source 'scripts/UpdateCoordinator.psm1')
+$unexpected=@(& $coordinator {param($paths) $paths|Where-Object {-not (Up-AllowedFile $_)}} $published)
+if($unexpected.Count){throw ('Bridge rejects published paths: '+($unexpected -join ', '))}
+Write-Host "PASS bridge accepts every published path ($($published.Count)); frozen bootstrap rejects only renamed skill paths"
 
 & git -C $root checkout -q -b relay-catalogue $good
 $relayCore=@($legacyCore|ForEach-Object {$_ -replace '^ops-','relay-'})

@@ -24,7 +24,7 @@ function Fixture {
     $remote=Join-Path $root 'remote';$install=Join-Path $root 'bootstrap'
     [IO.Directory]::CreateDirectory($remote)|Out-Null
     Copy-Item -LiteralPath (Join-Path $source 'scripts') -Destination $remote -Recurse
-    Copy-Item -LiteralPath (Join-Path $source 'release-contract.json') -Destination $remote
+    Copy-TestLegacyReleaseContract $source $remote
     if($Templates){Copy-Item -LiteralPath (Join-Path $source 'templates') -Destination $remote -Recurse}
     foreach($name in @('dev-systematic-debugging','dev-tdd','ops-git-worktrees','ops-project-init','ops-project-migrate','ops-session-handoff')){Put $remote "skills/$name/SKILL.md" 'core v1'}
     Put $remote 'README.md' 'Fixture v1'

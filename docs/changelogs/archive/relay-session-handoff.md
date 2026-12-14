@@ -1,4 +1,4 @@
-# Historial de versiones anteriores: ops-session-handoff
+# Historial de versiones anteriores: relay-session-handoff
 
 ## [2.7.0] - 2026-11-24
 ### Added

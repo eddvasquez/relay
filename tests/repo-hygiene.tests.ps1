@@ -203,5 +203,20 @@ foreach($f in @($tracked|Where-Object {$_ -match '^scripts/.*\.(ps1|psm1)$'})){
 }
 if($failures.Count -eq $before){$passed++;Write-Host 'PASS scripts/ has no unbounded WaitForExit() without a timeout guard'}
 
+# 13. The public catalogue agrees with tracked definitions, Git exceptions and the published changelogs.
+$before=$failures.Count
+$contract=[IO.File]::ReadAllText((Join-Path $source 'release-contract.json'))|ConvertFrom-Json
+$expected=@('dev-systematic-debugging','dev-tdd','relay-git-worktrees','relay-project-init','relay-project-migrate','relay-session-handoff')
+if(@(Compare-Object $expected @($contract.CoreSkills) -CaseSensitive).Count){$failures.Add('public catalogue does not declare the six current skill names')}
+foreach($name in $expected){
+    $relative="skills/$name/SKILL.md"
+    $file=Join-Path $source $relative
+    if(-not [IO.File]::Exists($file) -or $tracked -cnotcontains $relative){$failures.Add("missing tracked skill definition: $name");continue}
+    if([IO.File]::ReadAllText($file) -cnotmatch ('(?m)^name: '+[regex]::Escape($name)+'\s*$')){$failures.Add("skill definition has the wrong declared name: $name")}
+    $null=& git -C $source check-ignore --quiet --no-index -- $relative
+    if($LASTEXITCODE -ne 1){$failures.Add("Git does not allow the public skill path: $name")}
+    if(-not [IO.File]::Exists((Join-Path $source "docs/changelogs/$name.md"))){$failures.Add("missing public skill changelog: $name")}
+}
+if($failures.Count -eq $before){$passed++;Write-Host 'PASS public catalogue agrees with tracked definitions, Git exceptions and changelogs'}
 if($failures.Count){$failures|ForEach-Object {Write-Host "FAIL $_"};Write-Host "Repository hygiene: $passed passed, $($failures.Count) failures.";exit 1}
 Write-Host "Repository hygiene: $passed passed."

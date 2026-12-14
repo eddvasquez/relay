@@ -7,6 +7,8 @@ $script:MaxBodyLines=500
 $script:DefaultListingBudget=6000
 $script:UsageOutcomes=@('used','helped','hurt','neutral','skipped','error')
 $script:CoreSkills=@('dev-systematic-debugging','dev-tdd','ops-git-worktrees','ops-project-init','ops-project-migrate','ops-session-handoff')
+$script:LegacyCoreSkills=@($script:CoreSkills | Where-Object { $_ -like 'ops-*' })
+$script:CoreSkills+=@($script:LegacyCoreSkills | ForEach-Object { $_ -replace '^ops-','relay-' })
 function ConvertTo-LearningKey([string]$Text){
     $d=$Text.Trim().ToLowerInvariant().Normalize([Text.NormalizationForm]::FormD)
     -join @($d.ToCharArray()|Where-Object {[Globalization.CharUnicodeInfo]::GetUnicodeCategory($_) -ne 'NonSpacingMark'})
@@ -313,7 +315,7 @@ function Test-SkillCatalog {
     $warnings=New-Object Collections.ArrayList
     $overlaps=New-Object Collections.ArrayList
     $skills=New-Object Collections.ArrayList
-    $seenNames=@{};$counts=@{Hub=0;Chars=0}
+    $seenNames=@{};$aliasSignatures=@{};$counts=@{Hub=0;Chars=0}
     $addSkill={param($name,$path,$origin)
         if($origin -eq 'framework' -and $seenNames.ContainsKey($name) -and ($script:CoreSkills -contains $name)){return}
         $fm=Read-SkillFrontmatter $path
@@ -323,6 +325,12 @@ function Test-SkillCatalog {
         if($origin -eq 'hub' -and ($script:CoreSkills -notcontains $name)){$counts.Hub++}
         $descLen=$fm.Description.Length
         $counts.Chars+=($name.Length+$descLen)
+        $legacyName=$name -replace '^relay-','ops-'
+        if($legacyName -in $script:LegacyCoreSkills){
+            $currentName=$legacyName -replace '^ops-','relay-'
+            $otherTriggers=@($fm.Triggers|Where-Object {$_ -notin @($legacyName,$currentName)}|Sort-Object -Unique)
+            $aliasSignatures[$name]=ConvertTo-Json -Compress -InputObject (@($currentName,$fm.Description)+$otherTriggers)
+        }
         if($descLen -gt $OfficialLimit){
             [void]$errors.Add([pscustomobject]@{Skill=$name;Origin=$origin;Message="Descripcion de $descLen caracteres supera limite oficial de $OfficialLimit.";Fix="Reduce description bajo $DescriptionLimit caracteres y mueve el detalle a references/."})
         }elseif($descLen -gt $DescriptionLimit){
@@ -352,6 +360,9 @@ function Test-SkillCatalog {
     for($i=0;$i -lt $skills.Count;$i++){
         for($j=$i+1;$j -lt $skills.Count;$j++){
             $a=$skills[$i];$b=$skills[$j]
+            # Official compatibility names describe one skill unless customized.
+            if($aliasSignatures.ContainsKey($a.Name) -and $aliasSignatures.ContainsKey($b.Name) -and
+                $aliasSignatures[$a.Name] -ceq $aliasSignatures[$b.Name]){continue}
             if(-not $a.Tokens.Count -or -not $b.Tokens.Count){continue}
             $inter=@($a.Tokens|Where-Object {$b.Tokens -contains $_}).Count
             if(-not $inter){continue}

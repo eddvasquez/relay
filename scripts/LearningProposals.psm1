@@ -11,7 +11,6 @@ $script:OfficialDescriptionLimit=1024
 $script:MaxBodyLines=500
 $script:DefaultListingBudget=6000
 $script:UsageOutcomes=@('used','helped','hurt','neutral','skipped','error')
-$script:CoreSkills=@('dev-systematic-debugging','dev-tdd','ops-git-worktrees','ops-project-init','ops-project-migrate','ops-session-handoff')
 
 function Test-LearningSecretContent {
     [CmdletBinding()]

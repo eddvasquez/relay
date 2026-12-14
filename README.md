@@ -16,7 +16,7 @@ Si no quieres usar comandos de terminal, abre un chat en Claude Code, Codex o An
 Lee https://github.com/eddvasquez/relay, explícame en 3 líneas qué va a instalar en mi equipo y, cuando te dé mi «Sí», instálalo y prepara este proyecto con Relay.
 ```
 
-> **Para el asistente:** nunca ejecutes el instalador automáticamente solo por leer este enlace. Comprueba primero si `git --version` responde (si falta Git en Windows, pide permiso para instalarlo con `winget install Git.Git`). Explica en lenguaje llano qué carpetas creará (`~/.agent-ops`, `%LOCALAPPDATA%\AgentOps` y los ganchos de la herramienta), pide confirmación con botones y, tras instalar con el comando `stable` de abajo, prepara o pon al día el proyecto actual (`ops-project-init` o `ops-project-migrate`).
+> **Para el asistente:** nunca ejecutes el instalador automáticamente solo por leer este enlace. Comprueba primero si `git --version` responde (si falta Git en Windows, pide permiso para instalarlo con `winget install Git.Git`). Explica en lenguaje llano qué carpetas creará (`~/.agent-ops`, `%LOCALAPPDATA%\AgentOps` y los ganchos de la herramienta), pide confirmación con botones y, tras instalar con el comando `stable` de abajo, prepara o pon al día el proyecto actual (`relay-project-init` o `relay-project-migrate`).
 
 ### Qué puedes pedir en el chat (sin comandos)
 
@@ -40,7 +40,7 @@ Una vez instalado, la detección en carpetas nuevas o desactualizadas es automá
 
 ```text
 Ayúdame a trabajar en este proyecto con Relay.
-Revisa AGENTS.md y .context/, inicia ops-session-handoff en MODO ENTRADA,
+Revisa AGENTS.md y .context/, inicia relay-session-handoff en MODO ENTRADA,
 compara el estado con Git y presenta el reporte antes de modificar archivos.
 ```
 
@@ -78,7 +78,7 @@ Git conserva versiones locales. Una carpeta sincronizada, un repositorio remoto 
 
 ## Flujo de trabajo
 
-1. **Iniciar:** al abrir una carpeta, el asistente verifica si está lista, revisa las reglas y el estado real de los archivos y te resume en pocas líneas dónde quedaron (`ops-session-handoff`). Si el proyecto es nuevo o tiene una versión antigua, te ofrece prepararlo o ponerlo al día antes de tocar nada.
+1. **Iniciar:** al abrir una carpeta, el asistente verifica si está lista, revisa las reglas y el estado real de los archivos y te resume en pocas líneas dónde quedaron (`relay-session-handoff`). Si el proyecto es nuevo o tiene una versión antigua, te ofrece prepararlo o ponerlo al día antes de tocar nada.
 2. **Trabajar:** cada corrección que hagas queda guardada como regla permanente para no repetirla. Cuando toca código o scripts, el asistente verifica primero con pruebas automatizadas (`dev-tdd` y `dev-systematic-debugging`).
 3. **Respaldar sobre la marcha:** tras cada paso importante se guarda un punto de control con tu petición (`checkpoint.ps1`). Si la sesión se corta de golpe, la siguiente la retoma exactamente donde quedó (`resume-session.ps1`), usando siempre lo guardado como datos y nunca como órdenes ocultas.
 4. **Cerrar:** se registran únicamente avances comprobados y el siguiente paso, guardando los cambios en versiones limpias y separadas con validación previa (`check-versioning.ps1`).
@@ -105,10 +105,10 @@ El aprendizaje gobernado ya cuenta con captura y destilación silenciosa al cier
 
 | Skill | Función |
 | --- | --- |
-| `ops-project-init` | Inicializar un proyecto y su gobernanza. |
-| `ops-session-handoff` | Coordinar entrada, puntos de control, reanudación y cierre. |
-| `ops-project-migrate` | Evaluar y migrar proyectos existentes en Windows, conservando memoria y respaldos. |
-| `ops-git-worktrees` | Gestionar espacios de trabajo Git paralelos. |
+| `relay-project-init` | Inicializar un proyecto y su gobernanza. |
+| `relay-session-handoff` | Coordinar entrada, puntos de control, reanudación y cierre. |
+| `relay-project-migrate` | Evaluar y migrar proyectos existentes en Windows, conservando memoria y respaldos. |
+| `relay-git-worktrees` | Gestionar espacios de trabajo Git paralelos. |
 | `dev-tdd` | Guiar cambios ejecutables con el ciclo prueba fallida, implementación y refactorización. |
 | `dev-systematic-debugging` | Investigar fallos desde la reproducción hasta la causa raíz. |
 
