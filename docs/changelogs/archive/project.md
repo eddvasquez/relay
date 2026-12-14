@@ -1,5 +1,9 @@
 # Historial de versiones anteriores
 
+## [3.28.1] - 2026-11-28
+### Changed
+- URL pública del repositorio actualizada a `https://github.com/eddvasquez/relay` en `install.ps1`, `install.sh`, `README.md`, `scripts/plugin-bootstrap-hook.ps1` y suites de prueba.
+
 ## [3.28.0] - 2026-11-28
 ### Changed
 - Renombrado visible a **Relay** (antes *Agent Ops Core*) en `README.md`, `SessionStart.psm1`, `plugin-bootstrap-hook.ps1` y `templates/claude-plugin/` (Opción A: conserva rutas internas `~/.agent-ops`, `%LOCALAPPDATA%\AgentOps`, marcadores `agent-ops:begin` y URLs del repositorio sin romper instalaciones actuales).

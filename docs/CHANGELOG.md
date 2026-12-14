@@ -6,6 +6,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Unreleased]
 
+## [4.1.0] - 2026-12-14
+
 ### Fixed
 - La protección de credenciales permite mostrar nombres literales en comandos simples sin bloquearlos por error.
 - El perfil de permisos de Codex y las descripciones visibles de los plugins usan el nombre Relay, conservando los identificadores internos compatibles.
@@ -72,6 +74,3 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 ### Changed
 - `install.sh` y `update.sh`: actualizados a **Relay** sobre canal verificado `stable` (`eddvasquez/relay.git`), sin borrado destructivo de carpetas existentes, con hub separado y soporte para `pwsh` + `$XDG_DATA_HOME/AgentOps`.
 
-## [3.28.1] - 2026-11-28
-### Changed
-- URL pública del repositorio actualizada a `https://github.com/eddvasquez/relay` en `install.ps1`, `install.sh`, `README.md`, `scripts/plugin-bootstrap-hook.ps1` y suites de prueba.
