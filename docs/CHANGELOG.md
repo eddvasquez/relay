@@ -6,6 +6,10 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Unreleased]
 
+### Added
+- La revisión de higiene avisa cuando el estado activo, las reglas o el punto de control pueden faltar en otra copia del proyecto.
+- La plantilla de proyectos pide mantener un relevo vigente claro y conservar los estados anteriores separados como historial.
+
 ## [4.1.0] - 2026-12-14
 
 ### Fixed
@@ -36,11 +40,11 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - `scripts/UpdateCoordinator.psm1`: expiración automática de trabajadores `PREPARING` colgados (>10 min) con cierre de su árbol de procesos.
 - `tests/repo-hygiene.tests.ps1`: nueva comprobación #12 contra llamadas `.WaitForExit()` sin límite de tiempo en `scripts/`.
 - `scripts/Acceptance.psm1` y `scripts/RulesCheck.psm1`: adjuntan automáticamente `.context/projectbrief.md` y `.context/systemPatterns.md` si existen con contenido real, añaden aviso de lectura en disco para fuentes recortadas (>4000 caracteres) e inspección de `git diff` en repositorios Git, incluyen `Ejemplos rechazados` de reglas activas en la hoja de aceptación y añaden `-ReadOnly` a `Test-AgentOpsAcceptance`.
-- `scripts/TurnGate.psm1` y `scripts/PreCommitCheck.psm1`: cierran el hueco de R-016 bloqueando contratos `Estado: abierto` aunque no exista `.review.md` en `TurnGate`, y bloqueando commits funcionales (permitiendo commits solo de `.context/`) cuando haya un contrato abierto sin aprobar.
+- `scripts/TurnGate.psm1` y `scripts/PreCommitCheck.psm1`: cierran el hueco de la revisión de aceptación bloqueando contratos `Estado: abierto` aunque no exista `.review.md` en `TurnGate`, y bloqueando commits funcionales (permitiendo commits solo de `.context/`) cuando haya un contrato abierto sin aprobar.
 
 ### Changed
-- `skills/ops-session-handoff`: se quitan los IDs sueltos de reglas del proyecto (`R-014`..`R-018`) de títulos y frases de `SKILL.md` y `references/lenguaje.md` (R-007).
-- `skills/ops-project-init/SKILL.md`: la Fase 1 hace las 4 preguntas iniciales una a una, con opciones y respuesta libre (R-003).
+- `skills/ops-session-handoff`: se quitan los IDs sueltos de reglas del proyecto de títulos y frases de `SKILL.md` y `references/lenguaje.md`.
+- `skills/ops-project-init/SKILL.md`: la Fase 1 hace las 4 preguntas iniciales una a una, con opciones y respuesta libre.
 
 ### Fixed
 - `scripts/NativeProcess.psm1` (`Invoke-Git`) y `scripts/UpdateState.psm1` (`Up-Git`): usan `-c http.sslBackend=openssl` cuando existe `GIT_SSL_CAINFO` para respetar certificados de proxy HTTPS sin desactivar la verificación TLS.

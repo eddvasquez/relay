@@ -62,6 +62,20 @@ Test 'governance that the project deliberately ignores is not reported' {
     $r=Get-AgentOpsProjectHygiene -ProjectPath $p -HubDir (Hub)
     Assert (-not @($r.Findings|Where-Object {$_.Kind -eq 'unsaved-governance'}).Count) ($r|ConvertTo-Json -Depth 5)
 }
+Test 'ignored project context is reported as local only without recommending publication' {
+    $p=GitProject;Put $p '.gitignore' "/.context/`n"|Out-Null;& git -C $p add .gitignore;& git -C $p rm -q -r --cached .context;& git -C $p commit -q --no-verify -m ignore
+    Put $p '.context/activeContext.md' 'estado privado'|Out-Null
+    $r=Get-AgentOpsProjectHygiene -ProjectPath $p -HubDir (Hub)
+    $f=@($r.Findings|Where-Object {$_.Kind -eq 'local-only-context'})
+    Assert ($f.Count -eq 1 -and $f[0].Paths -contains '.context/activeContext.md' -and $f[0].Fix -notmatch '(?i)commit|sube|publica') ($r|ConvertTo-Json -Depth 5)
+}
+Test 'ignored rules and checkpoint are reported even when active context is tracked' {
+    $p=GitProject;Put $p '.gitignore' "/.context/reglas_proyecto.md`n/.context/checkpoint.json`n"|Out-Null
+    Put $p '.context/reglas_proyecto.md' 'reglas privadas'|Out-Null;Put $p '.context/checkpoint.json' '{}'|Out-Null
+    $r=Get-AgentOpsProjectHygiene -ProjectPath $p -HubDir (Hub)
+    $f=@($r.Findings|Where-Object {$_.Kind -eq 'local-only-context'})
+    Assert ($f.Count -eq 1 -and $f[0].Paths -contains '.context/reglas_proyecto.md' -and $f[0].Paths -contains '.context/checkpoint.json' -and $f[0].Paths -notcontains '.context/activeContext.md') ($r|ConvertTo-Json -Depth 5)
+}
 Test 'a project without Git only skips the governance check' {
     $p=NewDir 'sin-git';Put $p 'AGENTS.md' 'x'|Out-Null
     $old=Put $p 'tmp/viejo.log' 'x';(Get-Item $old).LastWriteTime=(Get-Date).AddDays(-30)

@@ -1,7 +1,7 @@
 ﻿Set-StrictMode -Version 2
 # Project hygiene sensor (read-only). Reports leftovers that silently pile up in a project:
 # copies of hub skills, old provisional files and governance not saved in history. It never changes anything;
-# what to remove is decided by the user in that project's own session (R-006).
+# what to remove is decided by the user in that project's own session.
 Import-Module (Join-Path $PSScriptRoot 'NativeProcess.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'HarnessRadar.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'ProcessHygiene.psm1') -Force
@@ -70,6 +70,15 @@ function Get-AgentOpsProjectHygiene {
             $unsaved=@(@($raw -split "`0")|Where-Object {$_.Length -gt 3}|ForEach-Object {$_.Substring(3)}|Sort-Object -Unique)
             if($unsaved.Count){
                 $res.Findings+=Ph-Finding 'unsaved-governance' "Hay $(Ph-Count $unsaved.Count 'archivo de gobernanza' 'archivos de gobernanza') sin guardar en el historial; si el equipo falla o se cambia de carpeta, se pierden." 'Guárdalos con la herramienta de commit del marco en la sesión de este proyecto.' $unsaved
+            }
+            $localContext=@()
+            foreach($contextFile in @('.context/activeContext.md','.context/reglas_proyecto.md','.context/checkpoint.json')){
+                if(-not [IO.File]::Exists((Join-Path $root $contextFile))){continue}
+                $ignored=Invoke-Git $root @('check-ignore','-q','--',$contextFile) -AllowFailure
+                if($ignored.ExitCode -eq 0){$localContext+=$contextFile}
+            }
+            if($localContext.Count){
+                $res.Findings+=Ph-Finding 'local-only-context' 'Parte de la memoria del proyecto está fuera de Git: otra copia puede no recibirla.' 'Comprueba si existe una copia privada accesible desde los demás equipos; revisa su contenido antes de compartirlo.' $localContext
             }
         }
 
