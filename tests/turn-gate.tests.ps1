@@ -54,7 +54,7 @@ Test 'a change only in documentation does not require tests' {
 Test 'a code change without green tests sends the agent back, naming the file and how to verify' {
     $r=Framework;Put $r 'scripts/tool.ps1' "'v2'"
     $g=Test-AgentOpsTurnGate -ProjectPath $r -StateDir (State) -SessionId 's1'
-    Assert ($g.Decision -eq 'BLOCK' -and $g.Reason -match 'scripts/tool\.ps1' -and $g.Reason -match 'run-tests\.ps1') ($g|ConvertTo-Json -Depth 5)
+    Assert ($g.Decision -eq 'BLOCK' -and $g.Reason -match '^Relay:' -and $g.Reason -match 'scripts/tool\.ps1' -and $g.Reason -match 'run-tests\.ps1') ($g|ConvertTo-Json -Depth 5)
 }
 Test 'an untracked new script counts as a code change' {
     $r=Framework;Put $r 'scripts/new.psm1' '1'
@@ -183,14 +183,14 @@ Test 'an acceptance review that is not passed sends the agent back; an accepted 
     $plain=Framework
     Assert ((Test-AgentOpsTurnGate -ProjectPath $plain -StateDir $s -SessionId 'none').Decision -eq 'ALLOW') 'No contract must not block'
 }
-Test 'an open acceptance contract without any review sheet yet also blocks the turn (R-016)' {
+Test 'an open acceptance contract without any review sheet yet also blocks the turn' {
     Import-Module (Join-Path $source 'scripts/Acceptance.psm1') -Force
     $r=Framework;$s=State
     $c=New-AgentOpsAcceptance -ProjectPath $r -Request 'Pide algo concreto' -Criteria @('Dice hola')
     $g=Test-AgentOpsTurnGate -ProjectPath $r -StateDir $s -SessionId 'norev'
     Assert ($g.Decision -eq 'BLOCK' -and $g.Status -eq 'ACCEPTANCE_PENDING' -and $g.Reason -match [regex]::Escape($c.Id) -and $g.Reason -match 'Action Review') ($g|ConvertTo-Json)
 }
-Test 'Get-AgentOpsActiveTestRun detects live marks and cleans dead ones; RUNNING reminds R-018' {
+Test 'Get-AgentOpsActiveTestRun detects live marks and cleans dead ones; RUNNING reminds' {
     $r=Framework;$s=State;Put $r 'scripts/tool.ps1' "'v4'"
     $fp=(Get-AgentOpsCodeFingerprint -ProjectPath $r).Fingerprint
     $dead=Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList '-NoProfile','-Command','exit 0' -PassThru -WindowStyle Hidden;$dead.WaitForExit()
@@ -202,7 +202,7 @@ Test 'Get-AgentOpsActiveTestRun detects live marks and cleans dead ones; RUNNING
     $active=Get-AgentOpsActiveTestRun -ProjectPath $r
     Assert ($active -and $active.Pid -eq $PID) 'Live run not detected'
     $g=Test-AgentOpsTurnGate -ProjectPath $r -StateDir $s -SessionId 'r18'
-    Assert ($g.Status -eq 'RUNNING' -and $g.Reason -match 'R-018' -and $g.Reason -match 'worktree') ($g|ConvertTo-Json)
+    Assert ($g.Status -eq 'RUNNING' -and $g.Reason -match 'adelantar' -and $g.Reason -match 'worktree' -and $g.Reason -notmatch 'R-018') ($g|ConvertTo-Json)
 }
 Test 'editing a framework SKILL.md is fingerprinted and schedules repo-hygiene' {
     $r=Framework

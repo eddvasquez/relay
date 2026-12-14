@@ -67,6 +67,7 @@ function Sync-AgentOpsIntegrations {
         if($present.codex -and -not $consent){$res.NeedsConsent=@('codex-profile')}
         $changed=@()
         $g=Install-AgentOpsSecretGuard @p -SkipCodexProfile:($consent -ne 'yes');if($g.Code -ne 0){throw ('Credential guard: '+(@($g.Issues) -join '; '))};$changed+=@($g.Files)
+        $res.Issues+=@($g.Warnings)
         $s=Install-AgentOpsSessionStart @p;if($s.Code -ne 0){throw ('Session hooks: '+(@($s.Issues) -join '; '))};$changed+=@($s.Files)
         if($present.claude -and ($ClaudeRunner -or (Get-Command claude -ErrorAction SilentlyContinue))){
             $cp=Install-AgentOpsClaudePlugin -StateDir $StateDir -SettingsPath (Join-Path $HomeDir '.claude/settings.json') -Runner $ClaudeRunner
@@ -87,7 +88,7 @@ function Sync-AgentOpsIntegrations {
         $res.Files=@($changed|Where-Object {$_ -and -not $_.StartsWith($scratch,[StringComparison]::OrdinalIgnoreCase)}|Select-Object -Unique)
         if($res.Files.Count){$res.Status='SYNCED'}
         $sha=$(if($state.Active -and $state.Active.PSObject.Properties['Sha']){[string]$state.Active.Sha}else{''})
-        Write-AgentOpsJsonFile (Join-Path $StateDir 'integrations.json') ([ordered]@{Sha=$sha;At=[datetime]::UtcNow.ToString('o');Status=$res.Status;Harnesses=$res.Harnesses})
+        Write-AgentOpsJsonFile (Join-Path $StateDir 'integrations.json') ([ordered]@{Sha=$sha;At=[datetime]::UtcNow.ToString('o');Status=$res.Status;Harnesses=$res.Harnesses;Issues=@($res.Issues)})
     }catch{$res.Code=1;$res.Status='FAILED';$res.Issues=@($res.Issues)+@($_.Exception.Message)}
     finally{if([IO.Directory]::Exists($scratch)){Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue}}
     return [pscustomobject]$res
@@ -104,11 +105,13 @@ function Invoke-AgentOpsIntegrationsIfNeeded {
     if(-not $HomeDir){return [pscustomobject]@{Status='ISOLATED';NeedsConsent=@();Bootstrap='UNKNOWN';Issues=@()}}
     $last=In-Read (Join-Path $StateDir 'integrations.json')
     $sha=$(if($state.Active -and $state.Active.PSObject.Properties['Sha']){[string]$state.Active.Sha}else{''})
-    if($last -and [string]$last.Sha -eq $sha){
+    $retryCodex=($last -and $last.PSObject.Properties['Issues'] -and @($last.Issues|Where-Object {$_ -like 'Codex:*'}).Count -gt 0)
+    if($last -and [string]$last.Sha -eq $sha -and -not $retryCodex){
         $codexPending=([IO.Directory]::Exists((Join-Path $HomeDir '.codex')) -and -not (Get-AgentOpsConsent $StateDir 'codex-profile'))
         $agPending=([IO.Directory]::Exists((Join-Path $HomeDir '.gemini/config')) -and -not (Get-AgentOpsConsent $StateDir 'antigravity-permissions'))
         $pending=@();if($codexPending){$pending+='codex-profile'};if($agPending){$pending+='antigravity-permissions'}
-        return [pscustomobject]@{Status='SKIPPED';NeedsConsent=$pending;AntigravityRestart=$false;Bootstrap=(In-BootstrapState $state);Issues=@()}
+        $issues=$(if($last.PSObject.Properties['Issues']){@($last.Issues)}else{@()})
+        return [pscustomobject]@{Status='SKIPPED';NeedsConsent=$pending;AntigravityRestart=$false;Bootstrap=(In-BootstrapState $state);Issues=@($issues)}
     }
     return (Sync-AgentOpsIntegrations -StateDir $StateDir -HomeDir $HomeDir -AntigravityValidator $AntigravityValidator -ClaudeRunner $ClaudeRunner)
 }

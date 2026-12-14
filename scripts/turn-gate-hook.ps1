@@ -34,6 +34,6 @@ try{
         exit 0
     }
     if($gate.Status -eq 'UNVERIFIED'){Write-HookNote $gate.Reason}
-}catch{Write-HookNote "Agent Ops: la comprobación al terminar no pudo ejecutarse ($($_.Exception.Message)); el turno puede terminar."}
+}catch{Write-HookNote "Relay: la comprobación al terminar no pudo ejecutarse ($($_.Exception.Message)); el turno puede terminar."}
 Write-HookOutput $allow
 exit 0

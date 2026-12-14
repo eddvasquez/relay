@@ -120,7 +120,7 @@ Test 'without an Agent Ops installation the hook warns and lets the commit throu
     Put $r 'app.txt' 'v2';& git -C $r add -- app.txt
     $res=GitCommit $r $empty 'sin instalacion'
     Assert ($res.Exit -eq 0) "Commit blocked without installation: $($res.Output)"
-    Assert ($res.Output -match 'Agent Ops') "No warning shown: $($res.Output)"
+    Assert ($res.Output -match 'Relay:') "No Relay warning shown: $($res.Output)"
 }
 Test 'the entry script returns JSON and a non-zero exit code when blocked' {
     $r=Repo;Put $r 'app.txt' 'v2';& git -C $r add -- app.txt

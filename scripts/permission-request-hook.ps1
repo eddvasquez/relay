@@ -13,5 +13,5 @@ try{
     if($d.Decision -eq 'DENY'){
         Write-AgentOpsHookOutput ([ordered]@{hookSpecificOutput=[ordered]@{hookEventName='PermissionRequest';decision=[ordered]@{behavior='deny';message=$d.Reason}}}|ConvertTo-Json -Depth 5 -Compress)
     }
-}catch{try{Write-AgentOpsHookNote "Agent Ops: la comprobación de la petición de permiso no pudo ejecutarse ($($_.Exception.Message)); decide el usuario."}catch{}}
+}catch{try{Write-AgentOpsHookNote "Relay: la comprobación de la petición de permiso no pudo ejecutarse ($($_.Exception.Message)); decide el usuario."}catch{}}
 exit 0

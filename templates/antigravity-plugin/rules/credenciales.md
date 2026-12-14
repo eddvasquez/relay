@@ -1,7 +1,7 @@
 ---
 trigger: glob
 globs: "**/.env, **/.env.local, **/.env.*.local, **/.env.production, **/.env.bak, **/*.pem, **/*.key, **/*.pfx, **/*.p12, **/*.kdbx, **/.htpasswd, **/id_rsa*, **/id_ed25519*, **/google-ads.yaml, **/google-ads.yml, **/*.tfstate, **/*.tfstate.backup, **/*.tfvars, **/wp-config.php.bak, **/wp-config.php~"
-description: Archivos de credenciales (Agent Ops Core)
+description: Archivos de credenciales (Relay)
 ---
 
 - Este archivo puede contener credenciales: no leas, muestres, copies ni resumas su contenido.

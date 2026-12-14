@@ -49,7 +49,7 @@ function Install-AgentOpsAntigravityPlugin {
         # Same installers as the loose entries, pointed at the plugin's hooks.json (Claude/Codex files go to scratch).
         $p=@{StateDir=$StateDir;ClaudeSettingsPath=(Join-Path $scratch 'claude.json');CodexHooksPath=(Join-Path $scratch 'codex/hooks.json');AntigravityHooksPath=(Join-Path $stage 'hooks.json')}
         foreach($r in @((Install-AgentOpsSecretGuard @p),(Install-AgentOpsSessionStart @p))){if($r.Code -ne 0){throw ('Hook generation failed: '+(@($r.Issues) -join '; '))}}
-        $manifest=[ordered]@{'$schema'='https://antigravity.google/schemas/v1/plugin.json';name=$script:name;displayName='Agent Ops Core';version=$Version;description='Protocolos de Agent Ops Core en Antigravity: aviso al empezar la sesión, protección de credenciales, registro de actividad y reglas del marco.'}
+        $manifest=[ordered]@{'$schema'='https://antigravity.google/schemas/v1/plugin.json';name=$script:name;displayName='Relay';version=$Version;description='Protocolos de Relay en Antigravity: aviso al empezar la sesión, protección de credenciales, registro de actividad y reglas del marco.'}
         [IO.File]::WriteAllText((Join-Path $stage 'plugin.json'),($manifest|ConvertTo-Json -Depth 4),(New-Object Text.UTF8Encoding($false)))
         $rules=Join-Path $PSScriptRoot '../templates/antigravity-plugin/rules'
         [IO.Directory]::CreateDirectory((Join-Path $stage 'rules'))|Out-Null

@@ -10,7 +10,7 @@ Import-Module (Join-Path $PSScriptRoot 'SecretGuard.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Acceptance.psm1') -Force
 $script:marker='agent-ops:pre-commit'
 $script:hookVersion='1'
-$script:shim="#!/bin/sh`n# $($script:marker) v$($script:hookVersion)`n# Managed by Agent Ops: automatic review before each commit.`nif command -v powershell.exe >/dev/null 2>&1; then ps=powershell.exe; else ps=pwsh; fi`nexec `"`$ps`" -NoProfile -ExecutionPolicy Bypass -File `"`$(dirname `"`$0`")/agent-ops-pre-commit.ps1`"`n"
+$script:shim="#!/bin/sh`n# $($script:marker) v$($script:hookVersion)`n# Managed by Relay: automatic review before each commit.`nif command -v powershell.exe >/dev/null 2>&1; then ps=powershell.exe; else ps=pwsh; fi`nexec `"`$ps`" -NoProfile -ExecutionPolicy Bypass -File `"`$(dirname `"`$0`")/agent-ops-pre-commit.ps1`"`n"
 $script:launcher=@'
 # agent-ops:pre-commit v1
 # Managed by Agent Ops. Finds the active release and runs its pre-commit review on the staged changes.
@@ -23,7 +23,7 @@ try{
 }catch{}
 $check=$(if($frame){Join-Path $frame 'scripts/pre-commit-check.ps1'}else{$null})
 if(-not $check -or -not (Test-Path -LiteralPath $check -PathType Leaf)){
-    [Console]::Error.WriteLine('Agent Ops: no se encontró la instalación en este equipo; la revisión automática se omitió en este guardado.')
+    [Console]::Error.WriteLine('Relay: no se encontró la instalación en este equipo; la revisión automática se omitió en este guardado.')
     exit 0
 }
 & $check -RepositoryPath (Get-Location).Path

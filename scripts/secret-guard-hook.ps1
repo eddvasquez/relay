@@ -16,7 +16,7 @@ try{
     Write-AgentOpsHookOutput ($out|ConvertTo-Json -Depth 5 -Compress)
     exit 0
 }catch{
-    try{Write-AgentOpsHookNote "Agent Ops: la protección de credenciales no pudo ejecutarse ($($_.Exception.Message)); la acción continúa."}catch{}
+    try{Write-AgentOpsHookNote "Relay: la protección de credenciales no pudo ejecutarse ($($_.Exception.Message)); la acción continúa."}catch{}
 }
 Write-AgentOpsHookOutput $allow
 exit 0

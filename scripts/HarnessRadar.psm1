@@ -193,7 +193,7 @@ function Hr-ReportText($spec,[string]$harness,$pick,$names,[datetime]$now){
     $lines+=@($sources|ForEach-Object {"- $($_.Url)"})
     $lines+=@('','## Capacidades relacionadas en la tabla','','| Capacidad | Estado | Respaldo |','|---|---|---|')
     $lines+=@($spec.Capabilities|ForEach-Object {"| $($_.Id) | $($_.Status) | $(Hr-Text $_ 'Fallback') |"})
-    $lines+=@('','## Análisis','- ¿Piso o techo?:','- Valor para Agent Ops Core:','- Respaldo en los otros arneses:','- Siguiente paso si se aprovecha (prueba primero, fila de la tabla):','')
+    $lines+=@('','## Análisis','- ¿Piso o techo?:','- Valor para Relay:','- Respaldo en los otros arneses:','- Siguiente paso si se aprovecha (prueba primero, fila de la tabla):','')
     return ($lines -join "`n")
 }
 
@@ -204,7 +204,7 @@ function Invoke-AgentOpsHarnessRadar {
           [scriptblock]$Fetcher,[scriptblock]$VersionResolver,[datetime]$Now=[datetime]::UtcNow,
           [string]$Harness='',[string]$Version='',[string]$Source='',[string]$Report='')
     $res=[ordered]@{Code=0;Status='QUIET';Novelties=@();Lines=@();Skipped=@();Failures=@();Report=$null;Verdict=$null;Coverage=@();Issues=@()}
-    # R-010: novelties are for whoever maintains the framework; consumer projects get nothing and cause no network traffic.
+    # Novelties are for whoever maintains the framework; consumer projects get nothing and cause no network traffic.
     if($Action -ne 'Ack' -and -not (Test-AgentOpsFrameworkRepository -ProjectPath $ProjectPath)){$res.Status='NOT_MAINTAINER';return [pscustomobject]$res}
     try{
         $t=Hr-ReadJson $Path;$s=Hr-State $StateDir;$now=$Now.ToUniversalTime();$stamp=$now.ToString('o')

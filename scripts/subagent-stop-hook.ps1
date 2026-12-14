@@ -11,5 +11,5 @@ try{
         $v=Test-AgentOpsReviewerStop -ProjectPath ([string]$event.cwd)
         if($v.Decision -eq 'BLOCK'){Write-AgentOpsHookOutput ([ordered]@{decision='block';reason=$v.Reason}|ConvertTo-Json -Compress);exit 0}
     }
-}catch{Write-AgentOpsHookNote "Agent Ops: la comprobación del subagente no pudo ejecutarse ($($_.Exception.Message))."}
+}catch{Write-AgentOpsHookNote "Relay: la comprobación del subagente no pudo ejecutarse ($($_.Exception.Message))."}
 exit 0

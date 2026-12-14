@@ -51,7 +51,20 @@ Test 'the Codex configuration is only changed with consent; asked once, and a no
     Assert ([IO.File]::ReadAllText($toml) -eq $before -and -not (@($r.NeedsConsent) -contains 'codex-profile')) 'A no must not change it nor ask again'
     Set-AgentOpsConsent -StateDir $m.State -Name 'codex-profile' -Answer 'yes'
     Sync $m|Out-Null
-    Assert ([IO.File]::ReadAllText($toml) -match 'default_permissions = "agent-ops"') 'A yes must apply the profile'
+    Assert ([IO.File]::ReadAllText($toml) -match 'default_permissions = "relay"') 'A yes must apply the profile'
+}
+Test 'a conflicting Codex profile is preserved and reported' {
+    $m=Machine -harnesses @('codex');$toml=Join-Path $m.Home '.codex/config.toml'
+    $custom="[permissions.relay]`nextends = `":workspace`"`n"
+    [IO.File]::WriteAllText($toml,$custom,$utf8)
+    Set-AgentOpsConsent -StateDir $m.State -Name 'codex-profile' -Answer 'yes'
+    $r=Sync $m
+    Assert ([IO.File]::ReadAllText($toml) -eq $custom -and (@($r.Issues) -join ' ') -match 'Codex') 'Conflict must be preserved and reported'
+    $again=Invoke-AgentOpsIntegrationsIfNeeded -StateDir $m.State -HomeDir $m.Home -AntigravityValidator $okPlugin -ClaudeRunner $noClaude
+    Assert ((@($again.Issues) -join ' ') -match 'Codex') 'Conflict was lost on the next session'
+    [IO.File]::WriteAllText($toml,"model = `"gpt-5`"`n",$utf8)
+    $fixed=Invoke-AgentOpsIntegrationsIfNeeded -StateDir $m.State -HomeDir $m.Home -AntigravityValidator $okPlugin -ClaudeRunner $noClaude
+    Assert ([IO.File]::ReadAllText($toml) -match 'default_permissions = "relay"' -and -not ((@($fixed.Issues) -join ' ') -match 'Codex')) 'Resolved conflict was not retried'
 }
 Test 'Antigravity gets the framework plugin and no loose entries' {
     $m=Machine -harnesses @('gemini')

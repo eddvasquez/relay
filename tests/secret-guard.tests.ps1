@@ -44,6 +44,20 @@ Test 'commands that name a credential file are caught; ordinary commands are not
         Assert (-not @(Find-AgentOpsSecretInCommand $c).Count) "Wrongly caught: $c"
     }
 }
+Test 'literal output of sensitive-looking names is allowed only as a standalone command' {
+    foreach($c in 'Write-Output report.key','echo credentials.json',"Write-Output 'credentials.json'",'echo "report.key"'){
+        Assert (-not @(Find-AgentOpsSecretInCommand $c).Count) "Literal output blocked: $c"
+    }
+    foreach($c in 'cat credentials.json','Write-Output report.key > .env','echo credentials.json | cat','echo credentials.json; cat .env','echo "$(cat .env)"','python -c "open(''credentials.json'').read()"'){
+        Assert (@(Find-AgentOpsSecretInCommand $c).Count) "Sensitive command allowed: $c"
+    }
+    foreach($h in 'codex','claude'){
+        $event=[pscustomobject]@{tool_name='Bash';tool_input=[pscustomobject]@{command='echo credentials.json'}}
+        Assert ((Get-AgentOpsSecretDecision -Harness $h -Event $event).Decision -eq 'ALLOW') "Literal output blocked for $h"
+    }
+    $event=[pscustomobject]@{toolCall=[pscustomobject]@{args=[pscustomobject]@{CommandLine='echo credentials.json'}}}
+    Assert ((Get-AgentOpsSecretDecision -Harness antigravity -Event $event).Decision -eq 'ALLOW') 'Literal output blocked for Antigravity'
+}
 Test 'Claude Code: reading or editing a credential asks the user; writing text that mentions it does not' {
     $ask=Get-AgentOpsSecretDecision -Harness claude -Event ([pscustomobject]@{tool_name='Read';tool_input=[pscustomobject]@{file_path='C:\proj\.env'}})
     Assert ($ask.Decision -eq 'ASK' -and $ask.Reason -match '\.env') ($ask|ConvertTo-Json -Depth 5)
@@ -197,8 +211,8 @@ Test 'Codex gets a permission profile that extends :workspace and denies only pr
     Assert ($i.Code -eq 0) ($i|ConvertTo-Json -Depth 5)
     $t=[IO.File]::ReadAllText($toml)
     $top=$t.Substring(0,$t.IndexOf('[features]'))
-    Assert ($top -match '(?m)^default_permissions = "agent-ops"(\s+#[^\r\n]*)?\r?$')"default_permissions must be a top-level key before the first table:`n$t"
-    Assert ($t -match '(?m)^\[permissions\.agent-ops\]$' -and $t -match '(?m)^extends = ":workspace"$') $t
+    Assert ($top -match '(?m)^default_permissions = "relay"(\s+#[^\r\n]*)?\r?$')"default_permissions must be a top-level key before the first table:`n$t"
+    Assert ($t -match '(?m)^\[permissions\.relay\]$' -and $t -match '(?m)^extends = ":workspace"$') $t
     foreach($g in '**/id_rsa','**/*.pfx','**/*.p12','**/*.kdbx','**/*.jks'){Assert ($t.Contains("`"$g`" = `"deny`"")) "Missing deny $g"}
     Assert ($t -notmatch '\.env|google-ads|\.npmrc|\*\.pem') 'Files that programs need were denied'
     Assert ($t.Contains('[mcp_servers.demo]') -and $t.Contains('prefer_mxc = true')) 'User configuration lost'
@@ -208,7 +222,7 @@ Test 'Codex gets a permission profile that extends :workspace and denies only pr
     Assert (([IO.File]::ReadAllText($toml) -replace "`r",'') -eq $original) "Uninstall did not restore the original:`n$([IO.File]::ReadAllText($toml))"
 }
 Test 'Codex configuration with its own sandbox settings is never changed' {
-    foreach($own in "sandbox_mode = `"workspace-write`"`n","default_permissions = `"mio`"`n`n[permissions.mio]`nextends = `":workspace`"`n"){
+    foreach($own in "sandbox_mode = `"workspace-write`"`n","default_permissions = `"mio`"`n`n[permissions.mio]`nextends = `":workspace`"`n","[permissions.relay]`nextends = `":workspace`"`n","[permissions.`"relay`"]`nextends = `":workspace`"`n",'permissions = { relay = { extends = ":workspace" } }', '"default_permissions" = "mio"', 'permissions.relay.extends = ":workspace"', '[[permissions.relay]]', "[permissions]`nrelay = { extends = `":workspace`" }`n"){
         $home2=NewDir 'home';$state=NewDir 'state';$codexDir=Join-Path $home2 '.codex';[IO.Directory]::CreateDirectory($codexDir)|Out-Null
         $toml=Join-Path $codexDir 'config.toml';[IO.File]::WriteAllText($toml,$own,$utf8)
         $paths=@{StateDir=$state;ClaudeSettingsPath=(Join-Path $home2 '.claude/settings.json');CodexHooksPath=(Join-Path $codexDir 'hooks.json');AntigravityHooksPath=(Join-Path $home2 '.gemini/config/hooks.json')}
@@ -217,6 +231,26 @@ Test 'Codex configuration with its own sandbox settings is never changed' {
         Assert ($i.Code -eq 0 -and (@($i.Warnings) -join ' ') -match 'Codex') ('Expected a warning and the rest installed: '+($i|ConvertTo-Json -Depth 5))
         Assert ([IO.File]::Exists($paths.CodexHooksPath)) 'The Codex hook must still be installed'
     }
+}
+Test 'Codex migrates the old managed profile and preserves edited managed blocks' {
+    $home2=NewDir 'home';$state=NewDir 'state';$dir=Join-Path $home2 '.codex';[IO.Directory]::CreateDirectory($dir)|Out-Null
+    $toml=Join-Path $dir 'config.toml';[IO.File]::WriteAllText($toml,"model = `"gpt-5`"`n",$utf8)
+    $paths=@{StateDir=$state;ClaudeSettingsPath=(Join-Path $home2 '.claude/settings.json');CodexHooksPath=(Join-Path $dir 'hooks.json');AntigravityHooksPath=(Join-Path $home2 '.gemini/config/hooks.json')}
+    Install-AgentOpsSecretGuard @paths|Out-Null
+    $legacy=[IO.File]::ReadAllText($toml).Replace('default_permissions = "relay"','default_permissions = "agent-ops"').Replace('permissions.relay','permissions.agent-ops').Replace('(Relay)','(Agent Ops Core)')
+    [IO.File]::WriteAllText($toml,$legacy,$utf8)
+    $result=Install-AgentOpsSecretGuard @paths
+    $migrated=[IO.File]::ReadAllText($toml)
+    Assert ($result.Code -eq 0 -and $migrated.Contains('default_permissions = "relay"') -and $migrated.Contains('[permissions.relay]') -and -not $migrated.Contains('[permissions.agent-ops]')) 'Legacy profile did not migrate'
+    Assert ((Install-AgentOpsSecretGuard @paths).Status -eq 'UP_TO_DATE') 'Migration not idempotent'
+    $edited=$migrated.Replace('"**/*.p12" = "deny"','"**/*.p12" = "read"')
+    [IO.File]::WriteAllText($toml,$edited,$utf8)
+    $result=Install-AgentOpsSecretGuard @paths
+    Assert ([IO.File]::ReadAllText($toml) -ceq $edited -and @($result.Warnings).Count -gt 0) 'Edited managed block was changed without review'
+    $customSelector=$migrated.Replace('default_permissions = "relay"  # agent-ops-core: credenciales','default_permissions = "relay" # personalizado')
+    [IO.File]::WriteAllText($toml,$customSelector,$utf8)
+    $result=Install-AgentOpsSecretGuard @paths -Uninstall
+    Assert ([IO.File]::ReadAllText($toml) -ceq $customSelector -and @($result.Warnings).Count -gt 0) 'Uninstall removed a profile still selected by a custom setting'
 }
 Test 'Codex: a permission request that names a credential is denied with an explanation; anything else is left to the user, never allowed' {
     $run={param($json)

@@ -1,5 +1,5 @@
 ﻿Set-StrictMode -Version 2
-# Acceptance review (R-016, R-017). A contract fixes, before the work, the user's literal request, verifiable criteria,
+# Acceptance review. A contract fixes, before the work, the user's literal request, verifiable criteria,
 # what must not change (invariants, optionally with a pattern) and a closed scope. Before delivery a reviewer in a
 # clean context judges every item with a citation: clean means without the drafting history, never without the
 # project, so the sheet always carries the active rules, the declared sources and the contract. The reviewer only
@@ -174,8 +174,8 @@ function Test-AgentOpsReviewerStop {
         if(-not [IO.File]::Exists($contract) -or [IO.File]::ReadAllText($contract) -notmatch '(?m)^Estado:\s*abierto\b'){continue}
         $v=Test-AgentOpsAcceptance -ProjectPath $root -Id $id
         $res.Id=$id;$res.Status=$v.Status
-        if($v.Status -eq 'STALE'){$res.Decision='BLOCK';$res.Reason="Agent Ops: el entregable de la revisión de aceptación $id cambió mientras se revisaba. El revisor no debe editar el entregable (R-017): restáuralo tal como estaba, marca FALLA con una cita en .context/aceptacion/$id.review.md y deja tus propuestas en «Observaciones para el usuario».";return [pscustomobject]$res}
-        if($v.Status -eq 'INVALID'){$res.Decision='BLOCK';$res.Reason="Agent Ops: en la revisión de aceptación $id hay PASA sin cita. Cada PASA necesita una cita literal del entregable (.context/aceptacion/$id.review.md).";return [pscustomobject]$res}
+        if($v.Status -eq 'STALE'){$res.Decision='BLOCK';$res.Reason="Relay: el entregable de la revisión de aceptación $id cambió mientras se revisaba. El revisor no debe editar el entregable: restáuralo tal como estaba, marca FALLA con una cita en .context/aceptacion/$id.review.md y deja tus propuestas en «Observaciones para el usuario».";return [pscustomobject]$res}
+        if($v.Status -eq 'INVALID'){$res.Decision='BLOCK';$res.Reason="Relay: en la revisión de aceptación $id hay PASA sin cita. Cada PASA necesita una cita literal del entregable (.context/aceptacion/$id.review.md).";return [pscustomobject]$res}
     }
     return [pscustomobject]$res
 }

@@ -6,6 +6,11 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Unreleased]
 
+### Fixed
+- La protección de credenciales permite mostrar nombres literales en comandos simples sin bloquearlos por error.
+- El perfil de permisos de Codex y las descripciones visibles de los plugins usan el nombre Relay, conservando los identificadores internos compatibles.
+- Los avisos reutilizables describen las comprobaciones sin depender de números de reglas particulares de un proyecto.
+
 ## [4.0.0] - 2026-12-14
 
 ### Changed

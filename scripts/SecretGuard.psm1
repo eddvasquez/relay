@@ -41,6 +41,9 @@ function Find-AgentOpsSecretInCommand {
     [CmdletBinding()]
     param([AllowEmptyString()][string]$Command)
     if(-not $Command){return @()}
+    # Only a standalone output command with one inert literal is unambiguous across shells.
+    # Do not exempt expansions, escapes, redirects, pipelines, options, or compound commands.
+    if($Command -match '(?i)^\s*(?:write-output|echo)\s+(?:[a-z0-9_.-]+|''[a-z0-9_.-]+''|"[a-z0-9_.-]+")\s*$'){return @()}
     $tokens=@([regex]::Matches($Command,'"([^"]*)"|''([^'']*)''')|ForEach-Object {if($_.Groups[1].Success){$_.Groups[1].Value}else{$_.Groups[2].Value}})
     $tokens+=@($Command -split '[\s"''`(),;|<>=&]+'|Where-Object {$_})
     return @($tokens|Where-Object {Test-AgentOpsSecretPath $_}|Select-Object -Unique)
@@ -76,9 +79,9 @@ function Get-AgentOpsSecretDecision {
     if(-not $targets.Count){return [pscustomobject]@{Decision='ALLOW';Reason='';Targets=@()}}
     $list=$targets -join ', '
     if($Harness -eq 'codex'){
-        return [pscustomobject]@{Decision='DENY';Targets=$targets;Reason="Agent Ops protege los archivos de credenciales ($list) y Codex no permite preguntar antes de actuar: explica al usuario qué necesitas de ese archivo y pídele que lo haga él o que te lo autorice."}
+        return [pscustomobject]@{Decision='DENY';Targets=$targets;Reason="Relay protege los archivos de credenciales ($list) y Codex no permite preguntar antes de actuar: explica al usuario qué necesitas de ese archivo y pídele que lo haga él o que te lo autorice."}
     }
-    return [pscustomobject]@{Decision='ASK';Targets=$targets;Reason="Agent Ops protege los archivos de credenciales ($list). ¿Permites esta acción?"}
+    return [pscustomobject]@{Decision='ASK';Targets=$targets;Reason="Relay protege los archivos de credenciales ($list). ¿Permites esta acción?"}
 }
 
 # --- Per-user installation in the three harnesses -------------------------------------------------------
@@ -105,25 +108,41 @@ function Sg-NativeClaudeRules{,@(foreach($g in $script:nativeClaude){"Read(//**/
 # Codex: a sandbox deny also stops every program Codex runs, so only private keys, which ordinary programs never read
 # (decided by the user, 2026-11-25). .env, google-ads.yaml, .npmrc or .pem stay with the hook (block and explain).
 $script:nativeCodex=@('**/id_rsa','**/id_dsa','**/id_ecdsa','**/id_ed25519','**/*.pfx','**/*.p12','**/*.jks','**/*.keystore','**/*.kdbx')
-$script:codexTop='default_permissions = "agent-ops"  # agent-ops-core: credenciales'
+$script:codexTop='default_permissions = "relay"  # agent-ops-core: credenciales'
 $script:codexBegin='# >>> agent-ops-core: perfil de credenciales (gestionado; se quita con install-secret-guard.ps1 -Uninstall)'
 $script:codexEnd='# <<< agent-ops-core'
-function Sg-CodexBlock([string]$n){
-    $lines=@($script:codexBegin,'[permissions.agent-ops]','description = "Como :workspace, sin leer claves privadas (Agent Ops Core)"','extends = ":workspace"','',
-        '[permissions.agent-ops.filesystem.":workspace_roots"]','"." = "write"')
+function Sg-CodexBlock([string]$n,[bool]$legacy=$false){
+    $name=$(if($legacy){'agent-ops'}else{'relay'})
+    $description=$(if($legacy){'Como :workspace, sin leer claves privadas (Agent Ops Core)'}else{'Como :workspace, sin leer claves privadas (Relay)'})
+    $lines=@($script:codexBegin,"[permissions.$name]",("description = `"$description`""),'extends = ":workspace"','',
+        "[permissions.$name.filesystem.`":workspace_roots`"]",'"." = "write"')
     foreach($g in $script:nativeCodex){$lines+="`"$g`" = `"deny`""}
     $lines+=$script:codexEnd
     return ($lines -join $n)+$n
 }
 function Sg-CodexStrip([string]$t){
-    $t=[regex]::Replace($t,'(?m)^default_permissions = "agent-ops"  # agent-ops-core: credenciales\r?\n','')
+    $t=[regex]::Replace($t,'(?m)^default_permissions = "(?:agent-ops|relay)"  # agent-ops-core: credenciales\r?\n','')
     return [regex]::Replace($t,'\r?\n'+[regex]::Escape($script:codexBegin)+'[\s\S]*?'+[regex]::Escape($script:codexEnd)+'\r?\n','')
 }
 # Returns @{Text;Warning}: the new config.toml text, or the unchanged one with a warning when the user manages the sandbox.
 function Sg-CodexConfig([string]$current,[bool]$remove){
+    $block=[regex]::Match($current,[regex]::Escape($script:codexBegin)+'[\s\S]*?'+[regex]::Escape($script:codexEnd))
+    if($current.Contains($script:codexBegin) -or $current.Contains($script:codexEnd)){
+        $actual=$block.Value -replace "`r`n","`n"
+        $old=(Sg-CodexBlock "`n" $true).TrimEnd("`n")
+        $new=(Sg-CodexBlock "`n").TrimEnd("`n")
+        if(-not $block.Success -or ($actual -cne $old -and $actual -cne $new) -or ([regex]::Matches($current,[regex]::Escape($script:codexBegin)).Count -ne 1)){
+            return @{Text=$current;Warning='Codex: el perfil gestionado fue modificado; no se cambia y requiere revisión.'}
+        }
+    }
     $base=Sg-CodexStrip $current
-    if($remove){return @{Text=$base;Warning=$null}}
-    if($base -match '(?m)^\s*(sandbox_mode|default_permissions)\s*=' -or $base -match '(?m)^\s*\[sandbox_workspace_write\]'){
+    if($remove){
+        if($block.Success -and $base -match '(?m)^\s*(?:default_permissions|"default_permissions"|''default_permissions'')\s*='){
+            return @{Text=$current;Warning='Codex: el selector de permisos fue modificado; no se elimina el perfil y requiere revisión.'}
+        }
+        return @{Text=$base;Warning=$null}
+    }
+    if($base -match '(?m)^\s*(?:sandbox_mode|default_permissions|"sandbox_mode"|"default_permissions"|''sandbox_mode''|''default_permissions''|permissions|"permissions"|''permissions'')\s*(?:=|\.)' -or $base -match '(?m)^\s*\[\s*(?:sandbox_workspace_write|"sandbox_workspace_write"|''sandbox_workspace_write''|permissions|"permissions"|''permissions'')\s*\]' -or $base -match '(?m)^\s*\[\s*\[?\s*(?:permissions|"permissions"|''permissions'')\s*\.\s*(?:relay|"relay"|''relay'')\s*(?:\.|\])'){
         return @{Text=$current;Warning='Codex: config.toml ya define su propio aislamiento (sandbox_mode o default_permissions); no se cambia. Las claves privadas siguen protegidas por el hook.'}
     }
     $n=$(if($base.Contains("`r`n")){"`r`n"}else{"`n"})

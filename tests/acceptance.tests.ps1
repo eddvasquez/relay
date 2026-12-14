@@ -1,4 +1,4 @@
-﻿# Acceptance review (R-016, R-017): before work, the user's literal request, criteria and what must not change are
+﻿# Acceptance review: before work, the user's literal request, criteria and what must not change are
 # fixed in a contract; before delivery a reviewer in a clean context (with the project's rules and sources, never
 # empty) judges each item with a citation. Invariants with a pattern are checked by script. At most three rounds.
 [CmdletBinding()]
@@ -82,12 +82,12 @@ Test 'after three failed rounds the work is delivered saying what is missing; th
     $r=New-AgentOpsAcceptanceReview -ProjectPath $p -Id $c.Id -Deliverable @($d)
     Assert ($r.Code -ne 0 -and $r.Status -eq 'ROUND_LIMIT') ($r|ConvertTo-Json -Depth 4)
 }
-Test 'a reviewer subagent that edited the deliverable is sent back: it only judges (R-017)' {
+Test 'a reviewer subagent that edited the deliverable is sent back: it only judges' {
     $p=Project;$c=Contract $p;$d=Put $p 'landing/copy.md' "# Método AVE`nInscríbete hoy por 997 USD con garantía de 30 días. [Quiero entrar]"
     New-AgentOpsAcceptanceReview -ProjectPath $p -Id $c.Id -Deliverable @($d)|Out-Null
     Put $p 'landing/copy.md' "# Método AVE suavizado`nUna oferta más prudente."|Out-Null
     $v=Test-AgentOpsReviewerStop -ProjectPath $p
-    Assert ($v.Decision -eq 'BLOCK' -and $v.Reason -match 'R-017' -and $v.Reason -match 'no debe editar') ($v|ConvertTo-Json)
+    Assert ($v.Decision -eq 'BLOCK' -and $v.Reason -match 'no debe editar' -and $v.Reason -notmatch 'R-017') ($v|ConvertTo-Json)
 }
 Test 'a reviewer that passed items without citing is sent back; pending, accepted or no review lets it stop' {
     $p=Project;$c=Contract $p;$d=Put $p 'landing/copy.md' "# Método AVE`nInscríbete hoy por 997 USD con garantía de 30 días. [Quiero entrar]"

@@ -10,7 +10,7 @@ $script:maxReturns=2
 
 function Tg-Sha([byte[]]$bytes){$h=[Security.Cryptography.SHA256]::Create();try{([BitConverter]::ToString($h.ComputeHash($bytes))).Replace('-','').ToLowerInvariant()}finally{$h.Dispose()}}
 function Tg-Evidence([string]$root){Join-Path $root '.context/test-evidence.json'}
-# Runs in progress (R-015): each run marks the project with the state it tests, so the end-of-turn check does not
+# Runs in progress: each run marks the project with the state it tests, so the end-of-turn check does not
 # send the agent back to run what is already running. A mark counts only while its process is alive (same start time).
 function Tg-RunsDir([string]$root){Join-Path $root '.context/test-runs'}
 function Tg-MarkRun([string]$root,[string]$fingerprint){
@@ -40,7 +40,7 @@ function Get-AgentOpsActiveTestRun {
     return $found
 }
 function Tg-RunningFor([string]$root,[string]$fingerprint){Get-AgentOpsActiveTestRun -ProjectPath $root -Fingerprint $fingerprint}
-# Acceptance (R-016): an open contract that has not passed review keeps the turn open (even before .review.md exists).
+# Acceptance: an open contract that has not passed review keeps the turn open (even before .review.md exists).
 function Tg-AcceptancePending([string]$root){
     $dir=Join-Path $root '.context/aceptacion';if(-not [IO.Directory]::Exists($dir)){return $null}
     foreach($f in @(Get-ChildItem -LiteralPath $dir -Filter '*.md' -ErrorAction SilentlyContinue|Where-Object {$_.Name -notlike '*.review.md'})){
@@ -130,7 +130,7 @@ function Get-AgentOpsSuitesForChanges {
 # Runs suites as separate processes sharing this console (some suites start git or PowerShell that need one),
 # up to -Parallel at a time (each suite has its own temp folder and lock
 # namespace, so they do not collide). Evidence is recorded only if all are green and the code did not change.
-# Parts to run at once with -Parallel 0, from the machine's real capacity and with no fixed ceiling (R-012): half the
+# Parts to run at once with -Parallel 0, from the machine's real capacity and with no fixed ceiling: half the
 # logical cores (measured on 8: 4 parts fastest; 6 no faster and timing-sensitive tests failed, since every part also
 # runs Git and the antivirus scans its files) and 250 MB of free memory per part.
 function Get-AgentOpsTestSlots {
@@ -296,13 +296,13 @@ function Test-AgentOpsTurnGate {
     $acceptance=Tg-AcceptancePending $root
     if($acceptance){
         $returns=0;if([IO.File]::Exists($counter)){try{$returns=[int](([IO.File]::ReadAllText($counter)|ConvertFrom-Json).Returns)}catch{}}
-        if($returns -ge $script:maxReturns){[IO.File]::Delete($counter);$res.Status='UNVERIFIED';$res.Reason="Agent Ops: el turno termina con la revisión de aceptación $($acceptance.Id) sin superar ($($acceptance.Status)); díselo al usuario.";return [pscustomobject]$res}
+        if($returns -ge $script:maxReturns){[IO.File]::Delete($counter);$res.Status='UNVERIFIED';$res.Reason="Relay: el turno termina con la revisión de aceptación $($acceptance.Id) sin superar ($($acceptance.Status)); díselo al usuario.";return [pscustomobject]$res}
         [IO.File]::WriteAllText($counter,(@{Returns=$returns+1}|ConvertTo-Json),(New-Object Text.UTF8Encoding($false)))
         $res.Decision='BLOCK';$res.Status='ACCEPTANCE_PENDING'
         if($acceptance.Status -eq 'NO_REVIEW'){
-            $res.Reason="Agent Ops: hay un contrato de aceptación abierto ($($acceptance.Id)) sin revisión iniciada (NO_REVIEW). Genera la hoja con acceptance.ps1 -Action Review -Id $($acceptance.Id) -Deliverable <rutas>, pásala a un revisor en contexto limpio con las reglas y fuentes del proyecto, y comprueba con acceptance.ps1 -Action Verify (R-016, R-017)."
+            $res.Reason="Relay: hay un contrato de aceptación abierto ($($acceptance.Id)) sin revisión iniciada (NO_REVIEW). Genera la hoja con acceptance.ps1 -Action Review -Id $($acceptance.Id) -Deliverable <rutas>, pásala a un revisor en contexto limpio con las reglas y fuentes del proyecto, y comprueba con acceptance.ps1 -Action Verify."
         }else{
-            $res.Reason="Agent Ops: la revisión de aceptación $($acceptance.Id) no está superada ($($acceptance.Status): $(@($acceptance.Issues) -join ' ')). Que un revisor en contexto limpio, con las reglas y las fuentes del proyecto, complete .context/aceptacion/$($acceptance.Id).review.md; si falla, corrige dentro del contrato y genera la siguiente ronda con acceptance.ps1 -Action Review; comprueba con acceptance.ps1 -Action Verify (R-016, R-017)."
+            $res.Reason="Relay: la revisión de aceptación $($acceptance.Id) no está superada ($($acceptance.Status): $(@($acceptance.Issues) -join ' ')). Que un revisor en contexto limpio, con las reglas y las fuentes del proyecto, complete .context/aceptacion/$($acceptance.Id).review.md; si falla, corrige dentro del contrato y genera la siguiente ronda con acceptance.ps1 -Action Review; comprueba con acceptance.ps1 -Action Verify."
         }
         return [pscustomobject]$res
     }
@@ -315,20 +315,20 @@ function Test-AgentOpsTurnGate {
     $running=Tg-RunningFor $root $fp.Fingerprint
     if($running){
         $res.Status='RUNNING'
-        $res.Reason="Agent Ops: las pruebas de este estado ya están corriendo (desde $(([datetime]$running.StartedUtc).ToLocalTime().ToString('HH:mm'))). No esperes pasivamente (ni digas que vas a esperar): ofrece ya con botones qué siguiente tarea o diseño adelantar en paralelo (usa relay-git-worktrees si toca código) (R-015, R-018)."
+        $res.Reason="Relay: las pruebas de este estado ya están corriendo (desde $(([datetime]$running.StartedUtc).ToLocalTime().ToString('HH:mm'))). No esperes pasivamente (ni digas que vas a esperar): ofrece ya con botones qué siguiente tarea o diseño adelantar en paralelo (usa relay-git-worktrees si toca código)."
         return [pscustomobject]$res
     }
     $returns=0;if([IO.File]::Exists($counter)){try{$returns=[int](([IO.File]::ReadAllText($counter)|ConvertFrom-Json).Returns)}catch{}}
     if($returns -ge $script:maxReturns){
         [IO.File]::Delete($counter)
-        $res.Status='UNVERIFIED';$res.Reason="Agent Ops: el turno termina sin pruebas verificadas tras $returns avisos; quedan cambios sin verificar en: $($fp.Files -join ', ')."
+        $res.Status='UNVERIFIED';$res.Reason="Relay: el turno termina sin pruebas verificadas tras $returns avisos; quedan cambios sin verificar en: $($fp.Files -join ', ')."
         return [pscustomobject]$res
     }
     [IO.File]::WriteAllText($counter,(@{Returns=$returns+1}|ConvertTo-Json),(New-Object Text.UTF8Encoding($false)))
     $shown=@($fp.Files|Select-Object -First 8);$more=$(if($fp.Files.Count -gt 8){" y $($fp.Files.Count-8) más"}else{''})
     $runner=Join-Path $root 'scripts/run-tests.ps1'
     $res.Decision='BLOCK';$res.Status='UNTESTED'
-    $res.Reason="Agent Ops: hay cambios de código sin pruebas en verde de este estado: $($shown -join ', ')$more. Ejecuta las suites que los cubren con & `"$runner`" -ProjectPath `"$root`" -Suites <nombres> (o sin -Suites para todas) y vuelve a terminar. Si no puedes ejecutarlas, explícaselo al usuario."
+    $res.Reason="Relay: hay cambios de código sin pruebas en verde de este estado: $($shown -join ', ')$more. Ejecuta las suites que los cubren con & `"$runner`" -ProjectPath `"$root`" -Suites <nombres> (o sin -Suites para todas) y vuelve a terminar. Si no puedes ejecutarlas, explícaselo al usuario."
     return [pscustomobject]$res
 }
 

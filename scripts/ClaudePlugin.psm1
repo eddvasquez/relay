@@ -87,9 +87,9 @@ function Install-AgentOpsClaudePlugin {
         $gen=Read-AgentOpsJsonFile $tempClaude
         $hooksObj=[ordered]@{hooks=$(if($gen.Contains('hooks')){$gen['hooks']}else{[ordered]@{}})}
         [IO.File]::WriteAllText((Join-Path $stagePlugin 'hooks/hooks.json'),($hooksObj|ConvertTo-Json -Depth 12),$script:utf8)
-        $manifest=[ordered]@{name=$script:name;version=$Version;description='Agent Ops Core hooks for Claude Code: session start, pre-compact, post-tool activity, subagent stop and credential guard.'}
+        $manifest=[ordered]@{name=$script:name;version=$Version;description='Relay hooks for Claude Code: session start, pre-compact, post-tool activity, subagent stop and credential guard.'}
         [IO.File]::WriteAllText((Join-Path $stagePlugin '.claude-plugin/plugin.json'),($manifest|ConvertTo-Json -Depth 4),$script:utf8)
-        $marketplace=[ordered]@{name=$script:market;owner=[ordered]@{name='Agent Ops Core'};plugins=@([ordered]@{name=$script:name;source="./$script:name"})}
+        $marketplace=[ordered]@{name=$script:market;owner=[ordered]@{name='Relay'};plugins=@([ordered]@{name=$script:name;source="./$script:name"})}
         [IO.File]::WriteAllText((Join-Path $stageMp '.claude-plugin/marketplace.json'),($marketplace|ConvertTo-Json -Depth 6),$script:utf8)
         $vr=& $Runner @('plugin','validate',$stagePlugin)
         if($vr.Code -ne 0){$res.Code=1;$res.Status='FAILED';$res.Issues=@("claude plugin validate failed: $($vr.Output)");return [pscustomobject]$res}
