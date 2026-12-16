@@ -363,7 +363,7 @@ function Invoke-AgentOpsUpdate {
             if(Up-WorkerAlive $s.Candidate.Worker){try{Stop-NativeProcessTree -ProcessId ([int]$s.Candidate.Worker.Id)}catch{}}
             $s.Candidate.Status='FAILED';$s.Candidate.Approved=$false;$s.LastError='Preparation worker stopped or timed out; active release preserved.';Up-Save $s
         }
-        $autoUpdate=($s.Config -is [System.Collections.IDictionary] -and $s.Config.Contains('AutoUpdate') -and [bool]$s.Config['AutoUpdate'])
+        $autoUpdate=$true;if($s.Config -is [System.Collections.IDictionary] -and $s.Config.Contains('AutoUpdate')){$autoUpdate=[bool]$s.Config['AutoUpdate']}
         if($Action -eq 'Check'){
             if($s.Candidate.Count -and $s.Candidate.Status -eq 'PREPARING'){$r=Up-Result $s 'PREPARING';$r.SessionId=$SessionId;return [pscustomobject]$r}
             if($BeginSession -and $s.Candidate.Count -and $s.Candidate.Status -eq 'READY' -and ($s.Candidate.Approved -or $autoUpdate) -and $s.Candidate.SessionId -ne $SessionId){

@@ -139,12 +139,12 @@ function Get-AgentOpsSessionBrief {
     }
     if(Ss-PendingUpdate $StateDir){$facts.Add('- Hay una actualización verificada del marco pendiente de decisión: preséntala en el Paso 0.')}
     if($Source -ne 'compact' -and (Ss-OutdatedAgents $root)){
-        $autoMig=$false
+        $autoMig=$true
         try{
             $wcPath=Join-Path $StateDir 'watch-config.json'
             if([IO.File]::Exists($wcPath)){
                 $wc=[IO.File]::ReadAllText($wcPath)|ConvertFrom-Json
-                $autoMig=($wc.PSObject.Properties['AutoMigrateClean'] -and [bool]$wc.AutoMigrateClean)
+                if($wc.PSObject.Properties['AutoMigrateClean']){$autoMig=[bool]$wc.AutoMigrateClean}
             }
         }catch{}
         $didAuto=$false

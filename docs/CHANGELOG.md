@@ -6,6 +6,9 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Unreleased]
 
+### Changed
+- `AutoUpdate` y `AutoMigrateClean` pasan a estar activos por defecto para todas las instalaciones (nuevas y existentes, salvo desactivación explícita con `false` o `-NoAutoUpdate` / `-NoAutoMigrateClean`), manteniendo firme R-006 (cada proyecto se migra solo dentro de su propia sesión).
+
 ### Added
 - La revisión de higiene avisa cuando el estado activo, las reglas o el punto de control pueden faltar en otra copia del proyecto.
 - La plantilla de proyectos pide mantener un relevo vigente claro y conservar los estados anteriores separados como historial.

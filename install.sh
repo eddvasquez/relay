@@ -63,15 +63,15 @@ if command -v pwsh >/dev/null 2>&1 && [ -f "$TARGET_DIR/scripts/UpdateCoordinato
     pwsh -NoProfile -Command "
         Import-Module '$TARGET_DIR/scripts/UpdateCoordinator.psm1' -Force
         Initialize-AgentOpsUpdate -InstallRoot '$TARGET_DIR' -RepoUrl '$REPO_URL' -StateDir '$STATE_DIR' -HubDir '$HUB_DIR' -WatcherEnabled:\$false | Out-Null
-        if ('${RELAY_TEAM_MODE:-0}' -eq '1') {
-            foreach (\$jp in @('$STATE_DIR/watch-config.json', '$STATE_DIR/update-state.json')) {
-                if (Test-Path \$jp) {
-                    \$jo = Get-Content -LiteralPath \$jp -Raw | ConvertFrom-Json
-                    \$tgt = if (\$jo.PSObject.Properties['Config']) { \$jo.Config } else { \$jo }
-                    \$tgt | Add-Member -NotePropertyName 'AutoUpdate' -NotePropertyValue \$true -Force
-                    \$tgt | Add-Member -NotePropertyName 'AutoMigrateClean' -NotePropertyValue \$true -Force
-                    Set-Content -LiteralPath \$jp -Value (\$jo | ConvertTo-Json -Depth 40) -Encoding UTF8
-                }
+        \$enUp = ('${RELAY_AUTO_UPDATE:-1}' -ne '0')
+        \$enMig = ('${RELAY_AUTO_MIGRATE_CLEAN:-1}' -ne '0')
+        foreach (\$jp in @('$STATE_DIR/watch-config.json', '$STATE_DIR/update-state.json')) {
+            if (Test-Path \$jp) {
+                \$jo = Get-Content -LiteralPath \$jp -Raw | ConvertFrom-Json
+                \$tgt = if (\$jo.PSObject.Properties['Config']) { \$jo.Config } else { \$jo }
+                \$tgt | Add-Member -NotePropertyName 'AutoUpdate' -NotePropertyValue \$enUp -Force
+                \$tgt | Add-Member -NotePropertyName 'AutoMigrateClean' -NotePropertyValue \$enMig -Force
+                Set-Content -LiteralPath \$jp -Value (\$jo | ConvertTo-Json -Depth 40) -Encoding UTF8
             }
         }
     " && echo "  [+] Estado gestionado listo en $STATE_DIR." || echo "  [!] Aviso: no se pudo inicializar con pwsh; continua en modo bash."

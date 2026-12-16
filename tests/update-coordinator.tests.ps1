@@ -54,7 +54,11 @@ function Fixture {
     # BUSY (code 3) is the documented retryable contract, e.g. while the real watcher synchronizes; agents retry it the same way.
     for($attempt=1;$attempt -le 3;$attempt++){$r=Initialize-AgentOpsUpdate @p -Verifier $script:proof -TaskController $script:tasks -GitRunner $runner;if($r.Code -ne 3){break};Start-Sleep -Seconds 2}
     Assert ($r.Code -eq 0) ($r|ConvertTo-Json -Depth 8)
-    return @{Parameters=$p;Remote=$remote;ConfigPath=(Join-Path $p.StateDir 'watch-config.json');OldSha=(git -C $remote rev-parse HEAD);StatePath=(Join-Path $p.StateDir 'update-state.json');Runner=$runner}
+    $stPath=Join-Path $p.StateDir 'update-state.json'
+    $stObj=[IO.File]::ReadAllText($stPath)|ConvertFrom-Json
+    $stObj.Config|Add-Member -NotePropertyName 'AutoUpdate' -NotePropertyValue $false -Force
+    [IO.File]::WriteAllText($stPath,($stObj|ConvertTo-Json -Depth 40),(New-Object Text.UTF8Encoding($false)))
+    return @{Parameters=$p;Remote=$remote;ConfigPath=(Join-Path $p.StateDir 'watch-config.json');OldSha=(git -C $remote rev-parse HEAD);StatePath=$stPath;Runner=$runner}
 }
 function Publish($f,$text='core v2'){
     Put $f.Remote 'skills/dev-tdd/SKILL.md' $text
@@ -568,10 +572,10 @@ Test 'Up-CIProof queries GitHub Actions without status=success so re-run jobs ar
     Assert ($us -match 'actions/workflows/windows-tests\.yml/runs\?event=push&head_sha=' -and $us -notmatch '&status=success&') 'Up-CIProof still filters by status=success'
     Assert ($us -match "\`$_\.status -eq 'completed' -and \`$_\.conclusion -eq 'success'") 'Up-CIProof missing strict completion/conclusion check'
 }
-Test 'AutoUpdate prepares DETECTED in background, activates READY at session start, and HotReload returns ReReadRequired' {
+Test 'AutoUpdate defaults to true when omitted, prepares DETECTED in background, activates READY at session start, and HotReload returns ReReadRequired' {
     $f=Fixture;$new=Publish $f;Run $f|Out-Null
     $s=Get-Content -LiteralPath $f.StatePath -Raw|ConvertFrom-Json
-    $s.Config|Add-Member -NotePropertyName 'AutoUpdate' -NotePropertyValue $true -Force
+    $s.Config.PSObject.Properties.Remove('AutoUpdate')
     [IO.File]::WriteAllText($f.StatePath,($s|ConvertTo-Json -Depth 40))
     $r1=Invoke-AgentOpsUpdate -ConfigPath $f.ConfigPath -Action Check -SessionId 'auto1' -BeginSession -Verifier $script:proof -TaskController $script:tasks
     Assert ($r1.Code -eq 0 -and ($r1.Status -eq 'PREPARING' -or $r1.Status -eq 'READY_NEXT_SESSION') -and -not $r1.NeedsUserChoice) ($r1|ConvertTo-Json -Depth 4)

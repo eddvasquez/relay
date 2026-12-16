@@ -7,7 +7,7 @@ param(
     [string]$HubDir=(Join-Path $env:USERPROFILE '.agent-ops-hub'),
     [string[]]$Targets=@((Join-Path $env:USERPROFILE '.gemini/config/skills'),(Join-Path $env:USERPROFILE '.claude/skills'),(Join-Path $env:USERPROFILE '.agents/skills')),
     [string]$StateDir=(Join-Path $env:LOCALAPPDATA 'AgentOps'),[string]$RuntimeDir='',
-    [switch]$SkipTask,[switch]$DisableWatcher,[switch]$LocalDevelopment,[switch]$BootstrapOnly,[switch]$AutoUpdate,[switch]$AutoMigrateClean,[switch]$TeamMode
+    [switch]$SkipTask,[switch]$DisableWatcher,[switch]$LocalDevelopment,[switch]$BootstrapOnly,[switch]$AutoUpdate,[switch]$AutoMigrateClean,[switch]$TeamMode,[switch]$NoAutoUpdate,[switch]$NoAutoMigrateClean
 )
 $ErrorActionPreference='Stop';$updateLock=$null;$syncLock=$null;$updateOwned=$false;$syncOwned=$false
 try{
@@ -104,16 +104,14 @@ try{
         if($DisableWatcher){& (Join-Path $TargetDir 'scripts/manage-skills-watcher.ps1') -HubDir $HubDir -Targets $Targets -StateDir $StateDir -FrameworkDir $frame -Action Disable}
     }
     $r=Initialize-AgentOpsUpdate -InstallRoot $TargetDir -RepoUrl $RepoUrl -StateDir $StateDir -RuntimeDir $RuntimeDir -HubDir $HubDir -Targets $Targets -WatcherEnabled $watcherEnabled -LocalDevelopment:$LocalDevelopment
-    if($TeamMode -or $AutoUpdate -or $AutoMigrateClean){
-        $enAutoUpdate=[bool]($TeamMode -or $AutoUpdate);$enAutoMig=[bool]($TeamMode -or $AutoMigrateClean)
-        foreach($jp in @($configPath,$settingsPath)){
-            if([IO.File]::Exists($jp)){
-                $jo=[IO.File]::ReadAllText($jp)|ConvertFrom-Json
-                $tgt=if($jo.PSObject.Properties['Config']){$jo.Config}else{$jo}
-                $tgt|Add-Member -NotePropertyName 'AutoUpdate' -NotePropertyValue $enAutoUpdate -Force
-                $tgt|Add-Member -NotePropertyName 'AutoMigrateClean' -NotePropertyValue $enAutoMig -Force
-                [IO.File]::WriteAllText($jp,($jo|ConvertTo-Json -Depth 40),(New-Object Text.UTF8Encoding($false)))
-            }
+    $enAutoUpdate=(-not $NoAutoUpdate);$enAutoMig=(-not $NoAutoMigrateClean)
+    foreach($jp in @($configPath,$settingsPath)){
+        if([IO.File]::Exists($jp)){
+            $jo=[IO.File]::ReadAllText($jp)|ConvertFrom-Json
+            $tgt=if($jo.PSObject.Properties['Config']){$jo.Config}else{$jo}
+            $tgt|Add-Member -NotePropertyName 'AutoUpdate' -NotePropertyValue $enAutoUpdate -Force
+            $tgt|Add-Member -NotePropertyName 'AutoMigrateClean' -NotePropertyValue $enAutoMig -Force
+            [IO.File]::WriteAllText($jp,($jo|ConvertTo-Json -Depth 40),(New-Object Text.UTF8Encoding($false)))
         }
     }
     if($LocalDevelopment -and $r.Code -eq 0){
