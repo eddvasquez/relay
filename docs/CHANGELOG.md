@@ -9,6 +9,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 ### Added
 - La revisión de higiene avisa cuando el estado activo, las reglas o el punto de control pueden faltar en otra copia del proyecto.
 - La plantilla de proyectos pide mantener un relevo vigente claro y conservar los estados anteriores separados como historial.
+- Higiene y compuerta contra procesos colgados en proyectos consumidores: detección y limpieza de procesos de terminal/despliegue huérfanos, registro en `.context/active-processes.json` y reglas obligatorias de ejecución no interactiva, timeouts y vigilancia de subagentes en plantillas `AGENTS.md`.
 
 ## [4.1.0] - 2026-12-14
 

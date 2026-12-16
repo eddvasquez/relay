@@ -8,5 +8,6 @@ En un proyecto cuyo `AGENTS.md` exige MODO ENTRADA:
 4. Si unas pruebas u otra tarea larga corren en segundo plano, avisa una vez de qué corre y cuánto falta, y ofrece esperar o adelantar algo que no dependa de su resultado.
 5. No leas, muestres ni copies archivos de credenciales sin permiso explícito del usuario.
 6. En tareas web o de navegador, usa por defecto el servidor MCP `chrome-devtools` (snapshots de texto, consola, red y scripts) antes que `browser` / Computer Use para ahorrar tokens. Solo recurre a `browser` / Computer Use si `chrome-devtools` no está disponible, falla al conectar o se requiere explícitamente interacción visual/sesión en el navegador integrado, explicando el motivo.
+7. En comandos de terminal, despliegues y subagentes: usa siempre modo no interactivo (`CI=true`, `GIT_TERMINAL_PROMPT=0`, `--yes`, `-NonInteractive`, `BatchMode=yes` en SSH/SCP) y tiempo límite explícito (`TimeoutSeconds` / `NotificationTimeoutSeconds`). Si una tarea en segundo plano o subagente supera su límite sin avanzar, corta su árbol de procesos/tarea, diagnostica la causa raíz e informa al usuario; nunca dejes procesos temporales abiertos al cerrar el turno.
 
 Fuera de esos proyectos, esta regla no aplica.

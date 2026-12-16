@@ -113,8 +113,8 @@ function Get-AgentOpsProjectHygiene {
             }
         }
 
-        # 6. Stale or orphaned Relay background processes (read-only).
-        $staleProcs=Get-AgentOpsStaleProcesses -ProjectPath $root
+        # 6. Stale or orphaned Relay/project background processes (read-only).
+        $staleProcs=Get-AgentOpsStaleProcesses -ProjectPath $root -IncludeProjectProcesses
         if($staleProcs.Code -eq 0 -and @($staleProcs.Stale).Count -gt 0){
             $pids=@($staleProcs.Stale|ForEach-Object {"PID $($_.ProcessId) ($($_.Reason))"})
             $res.Findings+=Ph-Finding 'stale-processes' "Hay $(Ph-Count @($staleProcs.Stale).Count 'proceso zombi de Relay' 'procesos zombis de Relay') en segundo plano: $($pids -join ', ')." 'Ejecuta scripts/cleanup-processes.ps1 -Apply para cerrarlos sin afectar tus programas activos.' @('scripts/cleanup-processes.ps1')

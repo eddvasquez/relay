@@ -197,6 +197,35 @@ Start-Sleep -Seconds 60
     }finally{
         $env:GIT_SSL_CAINFO=$prevCa
     }
+
+    # 10. IncludeProjectProcesses detects orphaned/expired project processes (ssh, node, python, etc.) without touching unrelated user processes.
+    $projPath=Join-Path $root 'portal-turistico'
+    $otherPath=Join-Path $root 'otro-proyecto'
+    [IO.Directory]::CreateDirectory((Join-Path $projPath '.context'))|Out-Null
+    $mockProjProcs=@(
+        [pscustomobject]@{ProcessId=2001;ParentProcessId=999999;Name='ssh.exe';CreationDate=$nowUtc.AddMinutes(-3).ToLocalTime();CommandLine="ssh.exe -i key.pem user@host cd $projPath"}
+        [pscustomobject]@{ProcessId=2002;ParentProcessId=$PID;Name='node.exe';CreationDate=$nowUtc.AddMinutes(-45).ToLocalTime();CommandLine="node.exe $projPath\scripts\deploy.js"}
+        [pscustomobject]@{ProcessId=2003;ParentProcessId=$PID;Name='node.exe';CreationDate=$nowUtc.AddMinutes(-2).ToLocalTime();CommandLine="node.exe $projPath\scripts\build.js"}
+        [pscustomobject]@{ProcessId=2004;ParentProcessId=999999;Name='node.exe';CreationDate=$nowUtc.AddHours(-2).ToLocalTime();CommandLine="node.exe $otherPath\server.js"}
+        [pscustomobject]@{ProcessId=2005;ParentProcessId=999999;Name='chrome.exe';CreationDate=$nowUtc.AddHours(-4).ToLocalTime();CommandLine='chrome.exe --profile-directory=Default'}
+    )
+    $projProvider={param() $mockProjProcs}
+    $projStale=Get-AgentOpsStaleProcesses -ProjectPath $projPath -MaxAgeMinutes 30 -IncludeProjectProcesses -ProcessProvider $projProvider
+    $projIds=@($projStale.Stale|ForEach-Object {$_.ProcessId}|Sort-Object)
+    Assert ($projStale.Status -eq 'STALE_FOUND' -and ($projIds -join ',') -eq '2001,2002') "IncludeProjectProcesses selects only 2001,2002 (got: $($projIds -join ','))"
+
+    # 11. Active-processes registry: dead/expired entries in .context/active-processes.json are flagged and pruned on -Apply.
+    $regFile=Join-Path $projPath '.context/active-processes.json'
+    [IO.File]::WriteAllText($regFile,(@(
+        [pscustomobject]@{Pid=999998;Name='ssh.exe';Purpose='deploy';Temporary=$true;StartedUtc=$nowUtc.AddMinutes(-5).ToString('o')}
+        [pscustomobject]@{Pid=2003;Name='node.exe';Purpose='build';Temporary=$true;StartedUtc=$nowUtc.AddMinutes(-2).ToString('o')}
+    )|ConvertTo-Json))
+    $regScan=Get-AgentOpsStaleProcesses -ProjectPath $projPath -MaxAgeMinutes 30 -IncludeProjectProcesses -ProcessProvider $projProvider
+    Assert ($regScan.StaleMarks -contains $regFile) 'Dead entry in active-processes.json is flagged in StaleMarks'
+    $regKilled=New-Object Collections.Generic.List[int]
+    $regClean=Stop-AgentOpsStaleProcesses -ProjectPath $projPath -MaxAgeMinutes 30 -IncludeProjectProcesses -Apply -ProcessProvider $projProvider -Killer {param([int]$id) $regKilled.Add($id)}
+    $regAfter=@(Get-Content -LiteralPath $regFile -Raw|ConvertFrom-Json)
+    Assert ($regClean.Status -eq 'CLEANED' -and $regAfter.Count -eq 1 -and [int]$regAfter[0].Pid -eq 2003) 'Stop-AgentOpsStaleProcesses prunes dead entry and preserves live entry in active-processes.json'
 }finally{
     if(-not $failures.Count){Remove-TestFixtures $root}
 }

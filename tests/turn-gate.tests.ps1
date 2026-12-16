@@ -214,6 +214,17 @@ Test 'editing a framework SKILL.md is fingerprinted and schedules repo-hygiene' 
     $sel=Get-AgentOpsSuitesForChanges -ProjectPath $r
     Assert ($sel.Suites -contains 'repo-hygiene') ($sel|ConvertTo-Json)
 }
+Test 'active temporary processes in .context/active-processes.json block TurnGate even in consumer projects; dead ones are pruned' {
+    $p=Join-Path $script:base ('plain-'+[guid]::NewGuid().ToString('N').Substring(0,6));[IO.Directory]::CreateDirectory($p)|Out-Null;& git init -q -b main $p
+    $s=State
+    Put $p '.context/active-processes.json' (@(@{Pid=$PID;Name='ssh.exe';Purpose='deploy';Temporary=$true;StartedUtc=[datetime]::UtcNow.ToString('o')})|ConvertTo-Json)
+    $g=Test-AgentOpsTurnGate -ProjectPath $p -StateDir $s -SessionId 'ap1'
+    Assert ($g.Decision -eq 'BLOCK' -and $g.Status -eq 'ACTIVE_PROCESSES' -and $g.Reason -match 'active-processes|proceso') ($g|ConvertTo-Json)
+    $dead=Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList '-NoProfile','-Command','exit 0' -PassThru -WindowStyle Hidden;$dead.WaitForExit()
+    Put $p '.context/active-processes.json' (@(@{Pid=$dead.Id;Name='node.exe';Purpose='build';Temporary=$true;StartedUtc=[datetime]::UtcNow.ToString('o')})|ConvertTo-Json)
+    $g2=Test-AgentOpsTurnGate -ProjectPath $p -StateDir $s -SessionId 'ap2'
+    Assert ($g2.Decision -eq 'ALLOW' -and $g2.Status -eq 'NOT_PILOT') ($g2|ConvertTo-Json)
+}
 Write-Host "Turn gate: $script:passed passed, $script:failed failed. Fixtures: $script:base"
 if(-not $script:failed){Remove-TestFixtures $script:base}
 if($script:failed){exit 1}

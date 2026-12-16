@@ -285,14 +285,43 @@ function Tg-Counter([string]$stateDir,[string]$sessionId){
     return Join-Path $dir ((Tg-Sha ([Text.Encoding]::UTF8.GetBytes([string]$sessionId))).Substring(0,16)+'.json')
 }
 
+function Tg-ActiveTempProcesses([string]$root){
+    $reg=Join-Path $root '.context/active-processes.json'
+    if(-not [IO.File]::Exists($reg)){return @()}
+    $entries=$null;try{$rawReg=[IO.File]::ReadAllText($reg)|ConvertFrom-Json;$entries=@($rawReg|ForEach-Object {$_})}catch{try{[IO.File]::Delete($reg)}catch{};return @()}
+    $live=@();$changed=$false
+    foreach($e in $entries){
+        if(-not $e -or -not $e.PSObject.Properties['Pid']){$changed=$true;continue}
+        $proc=$null;try{$proc=Get-Process -Id ([int]$e.Pid) -ErrorAction Stop}catch{}
+        if(-not $proc -or $proc.HasExited){$changed=$true;continue}
+        $live+=$e
+    }
+    if($changed){
+        if($live.Count -gt 0){[IO.File]::WriteAllText($reg,(ConvertTo-Json -InputObject @($live) -Depth 5),(New-Object Text.UTF8Encoding($false)))}
+        else{try{[IO.File]::Delete($reg)}catch{}}
+    }
+    return @($live|Where-Object {-not $_.PSObject.Properties['Temporary'] -or [bool]$_.Temporary})
+}
+
 function Test-AgentOpsTurnGate {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$ProjectPath,[string]$StateDir=(Join-Path $env:LOCALAPPDATA 'AgentOps'),[string]$SessionId='')
     $res=[ordered]@{Decision='ALLOW';Status='CLEAN';Reason='';Files=@()}
-    if(-not (Test-AgentOpsFrameworkRepository -ProjectPath $ProjectPath)){$res.Status='NOT_PILOT';return [pscustomobject]$res}
-    $root=(Resolve-Path -LiteralPath $ProjectPath).Path
-    $fp=Get-AgentOpsCodeFingerprint -ProjectPath $root
+    $rootPath=$ProjectPath;try{$rootPath=(Resolve-Path -LiteralPath $ProjectPath).Path}catch{}
     $counter=Tg-Counter $StateDir $SessionId
+    $tempProcs=@(Tg-ActiveTempProcesses $rootPath)
+    if($tempProcs.Count -gt 0){
+        $returns=0;if([IO.File]::Exists($counter)){try{$returns=[int](([IO.File]::ReadAllText($counter)|ConvertFrom-Json).Returns)}catch{}}
+        $names=@($tempProcs|ForEach-Object {"$($_.Name) (PID $($_.Pid))"})
+        if($returns -ge $script:maxReturns){[IO.File]::Delete($counter);$res.Status='UNVERIFIED';$res.Reason="Relay: el turno termina con procesos temporales aún activos ($($names -join ', ')).";return [pscustomobject]$res}
+        [IO.File]::WriteAllText($counter,(@{Returns=$returns+1}|ConvertTo-Json),(New-Object Text.UTF8Encoding($false)))
+        $res.Decision='BLOCK';$res.Status='ACTIVE_PROCESSES'
+        $res.Reason="Relay: hay procesos temporales del turno aún activos ($($names -join ', ')) registrados en .context/active-processes.json. Ciérralos (o ejecuta scripts/cleanup-processes.ps1 -Apply) antes de terminar."
+        return [pscustomobject]$res
+    }
+    if(-not (Test-AgentOpsFrameworkRepository -ProjectPath $ProjectPath)){$res.Status='NOT_PILOT';return [pscustomobject]$res}
+    $root=$rootPath
+    $fp=Get-AgentOpsCodeFingerprint -ProjectPath $root
     $acceptance=Tg-AcceptancePending $root
     if($acceptance){
         $returns=0;if([IO.File]::Exists($counter)){try{$returns=[int](([IO.File]::ReadAllText($counter)|ConvertFrom-Json).Returns)}catch{}}
