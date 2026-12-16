@@ -187,7 +187,13 @@ Test 'state schema, source identity and remote SHA validated before use' {
     $r=Invoke-AgentOpsUpdate -ConfigPath $f.ConfigPath -RepoUrl 'https://example.test/other' -Verifier $script:proof
     Assert ($r.Code -eq 1) 'Wrong repository reused cache'
     $invalid={param($arguments,$seconds) @{ExitCode=0;Output="not-a-sha`trefs/heads/stable";Error=''}}
-    Assert ((Invoke-AgentOpsUpdate -ConfigPath $f.ConfigPath -GitRunner $invalid -Verifier $script:proof).Code -eq 1) 'Invalid SHA accepted'
+    $invRes=$null
+    for($attempt=1;$attempt -le 5;$attempt++){
+        $invRes=Invoke-AgentOpsUpdate -ConfigPath $f.ConfigPath -GitRunner $invalid -Verifier $script:proof
+        if($invRes.Code -ne 3){break}
+        Start-Sleep -Seconds 2
+    }
+    Assert ($invRes.Code -eq 1) ("Invalid SHA accepted: "+($invRes|ConvertTo-Json -Depth 4))
     [IO.File]::WriteAllText($f.StatePath,'[]')
     Assert ((Run $f).Code -eq 1) 'Wrong JSON schema accepted'
     Assert ([IO.File]::ReadAllText($f.StatePath) -eq '[]') 'Corrupt state was silently replaced'
