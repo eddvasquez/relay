@@ -1,4 +1,4 @@
-# Automatic review before every commit (Git pre-commit hook). All repositories are temporary fixtures.
+﻿# Automatic review before every commit (Git pre-commit hook). All repositories are temporary fixtures.
 [CmdletBinding()]
 param()
 $ErrorActionPreference='Stop'
@@ -188,6 +188,15 @@ Test 'ad/analytics IDs and private terms from privacy-terms.json are blocked in 
     }finally{
         $env:AGENT_OPS_PRIVACY_TERMS_PATH=$prevPt
     }
+}
+Test 'staged file violating .context/reglas_proyecto.md Detectar/Exigir is blocked in PreCommitCheck' {
+    $r=Repo
+    Put $r '.context/reglas_proyecto.md' "# Reglas`n`n### R-001 [prohibido-afirmar] [ámbito: todas] [estado: activa]`n- Regla: Nunca prometer retorno garantizado.`n- Detectar: `"retorno garantizado`"`n"
+    Put $r 'landing.md' 'Promesa de retorno garantizado.'
+    Put $r 'CHANGELOG.md' "# Changelog`n`n## [Unreleased]`n- Landing.`n"
+    & git -C $r add -- landing.md CHANGELOG.md
+    $res=Test-AgentOpsPreCommit -RepositoryPath $r
+    Assert ($res.Code -eq 1 -and (@($res.Issues|Where-Object {$_.Check -eq 'rules' -and $_.Message -match 'R-001'}).Count -eq 1)) ($res|ConvertTo-Json -Depth 5)
 }
 Write-Host "Pre-commit review:$script:passed passed, $script:failed failed. Fixtures: $script:base"
 if(-not $script:failed){Remove-TestFixtures $script:base}

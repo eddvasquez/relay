@@ -303,6 +303,25 @@ function Tg-ActiveTempProcesses([string]$root){
     return @($live|Where-Object {-not $_.PSObject.Properties['Temporary'] -or [bool]$_.Temporary})
 }
 
+function Tg-RulesViolations([string]$root){
+    $rulesPath=Join-Path $root '.context/reglas_proyecto.md'
+    if(-not [IO.File]::Exists($rulesPath) -or -not [IO.Directory]::Exists((Join-Path $root '.git'))){return $null}
+    $st=Invoke-Git $root @('-c','core.quotePath=false','status','--porcelain=v1','-z') -AllowFailure
+    if($st.ExitCode -ne 0 -or -not $st.Output){return $null}
+    $files=@()
+    foreach($entry in @($st.Output -split "`0"|Where-Object {$_.Length -gt 3})){
+        $code=$entry.Substring(0,2);if($code -match 'D'){continue}
+        $rel=$entry.Substring(3);if($rel -match ' -> '){$rel=($rel -split ' -> ')[-1]}
+        $norm=$rel.Replace('\','/')
+        if($norm -match '^(?:\.context|tests|\.git|node_modules)/'){continue}
+        $full=Join-Path $root $rel
+        if([IO.File]::Exists($full)){$files+=$full}
+    }
+    if(-not $files.Count){return $null}
+    if(-not (Get-Command Test-AgentOpsRules -ErrorAction SilentlyContinue)){Import-Module (Join-Path $PSScriptRoot 'RulesCheck.psm1') -Force}
+    return (Test-AgentOpsRules -RulesPath $rulesPath -Path $files -Scope todas)
+}
+
 function Test-AgentOpsTurnGate {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$ProjectPath,[string]$StateDir=(Join-Path $env:LOCALAPPDATA 'AgentOps'),[string]$SessionId='')
@@ -317,6 +336,16 @@ function Test-AgentOpsTurnGate {
         [IO.File]::WriteAllText($counter,(@{Returns=$returns+1}|ConvertTo-Json),(New-Object Text.UTF8Encoding($false)))
         $res.Decision='BLOCK';$res.Status='ACTIVE_PROCESSES'
         $res.Reason="Relay: hay procesos temporales del turno aún activos ($($names -join ', ')) registrados en .context/active-processes.json. Ciérralos (o ejecuta scripts/cleanup-processes.ps1 -Apply) antes de terminar."
+        return [pscustomobject]$res
+    }
+    $rc=Tg-RulesViolations $rootPath
+    if($rc -and @($rc.Violations).Count -gt 0){
+        $returns=0;if([IO.File]::Exists($counter)){try{$returns=[int](([IO.File]::ReadAllText($counter)|ConvertFrom-Json).Returns)}catch{}}
+        $vList=(@($rc.Violations|Select-Object -First 4|ForEach-Object {"$($_.Rule) en $($_.File) l.$($_.Line)"}) -join '; ')
+        if($returns -ge $script:maxReturns){[IO.File]::Delete($counter);$res.Status='UNVERIFIED';$res.Reason="Relay: el turno termina con violaciones de reglas ($vList).";return [pscustomobject]$res}
+        [IO.File]::WriteAllText($counter,(@{Returns=$returns+1}|ConvertTo-Json),(New-Object Text.UTF8Encoding($false)))
+        $res.Decision='BLOCK';$res.Status='RULES_VIOLATED'
+        $res.Reason="Relay: los archivos modificados violan reglas activas de .context/reglas_proyecto.md ($vList). Corrígelas antes de entregar (y verifica las reglas manuales aplicables)."
         return [pscustomobject]$res
     }
     if(-not (Test-AgentOpsFrameworkRepository -ProjectPath $ProjectPath)){$res.Status='NOT_PILOT';return [pscustomobject]$res}

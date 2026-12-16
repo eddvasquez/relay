@@ -92,7 +92,8 @@ function Test-AgentOpsPreCommit {
             $issues+=Pc-Issue 'privacy-terms' $f "Posible dato privado de cliente o negocio en una línea nueva de $f." 'Reemplaza o anonimiza los nombres de clientes y datos privados antes de guardar en Git.'
         }
         $stagedRaw=(Invoke-Git $root @('-c','core.quotePath=false','diff','--cached','--name-only','--diff-filter=ACMR','-z')).Output
-        foreach($sf in @($stagedRaw -split "`0"|Where-Object {$_}|Sort-Object -Unique)){
+        $stagedFiles=@($stagedRaw -split "`0"|Where-Object {$_}|Sort-Object -Unique)
+        foreach($sf in $stagedFiles){
             $norm=$sf -replace '\\','/'
             if(Test-AgentOpsSecretPath $norm){
                 $issues+=Pc-Issue 'sensitive-file' $sf "Archivo de credenciales o estado sensible preparado en $sf." "Sacalo del guardado (git restore --staged `"$sf`"), anadelo a .gitignore o guardalo fuera del proyecto."
@@ -104,6 +105,23 @@ function Test-AgentOpsPreCommit {
             $isDiag=($norm -match '(?i)(^|/)(phpinfo\.php|debug\.log|error_log)$')
             if($isSql -or $isBak -or $isArchive -or $isDiag){
                 $issues+=Pc-Issue 'backup-file' $sf "Archivo de respaldo, volcado o diagnostico preparado en $sf." "Sacalo del guardado (git restore --staged `"$sf`"), borralo si no sirve o anadelo a .gitignore."
+            }
+        }
+        $rulesPath=Join-Path $root '.context/reglas_proyecto.md'
+        if([IO.File]::Exists($rulesPath)){
+            $ruleTargets=@()
+            foreach($sf in $stagedFiles){
+                $norm=$sf -replace '\\','/'
+                if($norm -match '^(?:\.context|tests)/'){continue}
+                $full=Join-Path $root $sf
+                if([IO.File]::Exists($full)){$ruleTargets+=$full}
+            }
+            if($ruleTargets.Count){
+                if(-not (Get-Command Test-AgentOpsRules -ErrorAction SilentlyContinue)){Import-Module (Join-Path $PSScriptRoot 'RulesCheck.psm1') -Force}
+                $rc=Test-AgentOpsRules -RulesPath $rulesPath -Path $ruleTargets -Scope todas
+                foreach($v in @($rc.Violations)){
+                    $issues+=Pc-Issue 'rules' $v.File "Viola $($v.Rule) ($($v.Text)) en $($v.File) linea $($v.Line)." 'Corrige el archivo para cumplir .context/reglas_proyecto.md antes de guardar.'
+                }
             }
         }
         $allStagedRaw=(Invoke-Git $root @('-c','core.quotePath=false','diff','--cached','--name-only','-z')).Output

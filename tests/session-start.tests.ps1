@@ -237,6 +237,25 @@ Test 'SessionStart brief with AutoMigrateClean notices outdated AGENTS.md safely
     $b=Get-AgentOpsSessionBrief -ProjectPath $proj -StateDir $st -Source startup
     Assert ($b -match 'AGENTS_REVIEW_REQUIRED' -and $b -notmatch 'automáticamente') "Custom AGENTS.md must still ask for review even with AutoMigrateClean: $b"
 }
+Test 'SessionStart injects active rules from .context/reglas_proyecto.md on startup' {
+    $p=Governed
+    Put $p '.context/reglas_proyecto.md' "# Reglas`n`n### R-001 [prohibido-afirmar] [ámbito: todas] [estado: activa]`n- Regla: Nunca prometer retorno garantizado.`n- Detectar: `"retorno garantizado`"`n"
+    $b=Get-AgentOpsSessionBrief -ProjectPath $p -StateDir (State) -Source startup
+    Assert ($b -match 'R-001' -and $b -match 'retorno garantizado') "Startup brief must inject active rules: $b"
+}
+Test 'post-tool-hook alerts immediately when edited file violates Detectar/Exigir' {
+    $p=Governed
+    Put $p '.context/reglas_proyecto.md' "# Reglas`n`n### R-001 [prohibido-afirmar] [ámbito: todas] [estado: activa]`n- Regla: Nunca prometer retorno garantizado.`n- Detectar: `"retorno garantizado`"`n"
+    $target=Join-Path $p 'landing.md'
+    [IO.File]::WriteAllText($target,'Oferta con retorno garantizado.',$utf8)
+    $ev=@{workspacePaths=@($p);toolCall=@{name='write_to_file';args=@{TargetFile=$target}}}|ConvertTo-Json -Depth 5 -Compress
+    $psi=New-Object Diagnostics.ProcessStartInfo;$psi.FileName=(Get-Process -Id $PID).Path
+    $psi.Arguments='-NoProfile -ExecutionPolicy Bypass -File "'+(Join-Path $source 'scripts/post-tool-hook.ps1')+'" -Harness antigravity'
+    $psi.UseShellExecute=$false;$psi.CreateNoWindow=$true;$psi.RedirectStandardInput=$true;$psi.RedirectStandardOutput=$true;$psi.RedirectStandardError=$true;$psi.StandardOutputEncoding=$utf8
+    $pr=[Diagnostics.Process]::Start($psi);$bytes=$utf8.GetBytes($ev);$pr.StandardInput.BaseStream.Write($bytes,0,$bytes.Length);$pr.StandardInput.Close()
+    $et=$pr.StandardError.ReadToEndAsync();$o=$pr.StandardOutput.ReadToEnd();if(-not $pr.WaitForExit(30000)){try{$pr.Kill()}catch{};throw 'Hook timed out'};$null=$et.GetAwaiter().GetResult()
+    Assert ($pr.ExitCode -eq 0 -and $o -match 'ALERTA DE REGLAS' -and $o -match 'R-001') "post-tool-hook must alert on violation: $o"
+}
 Write-Host "Session start: $script:passed passed, $script:failed failed. Fixtures: $script:base"
 if(-not $script:failed){Remove-TestFixtures $script:base}
 if($script:failed){exit 1}

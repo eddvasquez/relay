@@ -172,6 +172,14 @@ function Get-AgentOpsSessionBrief {
         }
     }catch{}
     if($facts.Count -and $Source -ne 'compact'){$out.Add('Estado local (sin red; si discrepa con Git, prevalece Git):');foreach($f in $facts){$out.Add($f)}}
+    if($Source -ne 'compact'){
+        $used=($out -join "`n").Length
+        $rulesBudget=[math]::Min(900,[math]::Max(0,$script:maxBrief-$used-80))
+        if($rulesBudget -ge 160){
+            $ruleLines=@(Ss-Rules $root $rulesBudget)
+            if($ruleLines.Count){$out.Add('Reglas activas del proyecto (.context/reglas_proyecto.md):');foreach($l in $ruleLines){$out.Add($l)}}
+        }
+    }
     if($Source -eq 'compact'){
         $used=($out -join "`n").Length
         foreach($l in (Ss-Rules $root ($script:maxBrief-$used-200))){$out.Add($l)}

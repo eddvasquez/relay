@@ -29,11 +29,33 @@ try{
     if($Harness -eq 'antigravity'){
         $e=$json.TrimStart([char]0xFEFF)|ConvertFrom-Json
         $dir=$(if($e.PSObject.Properties['workspacePaths']){[string](@($e.workspacePaths)|Select-Object -First 1)}else{''})
+        $msgs=New-Object Collections.Generic.List[string]
         if($dir -and [IO.Directory]::Exists((Join-Path $dir '.context/test-runs')) -and @(Get-ChildItem -LiteralPath (Join-Path $dir '.context/test-runs') -Filter '*.json' -ErrorAction SilentlyContinue).Count){
             Import-Module (Join-Path $PSScriptRoot 'TurnGate.psm1') -Force
             if(Get-AgentOpsActiveTestRun -ProjectPath $dir){
-                $out=(@{hookSpecificOutput=@{hookEventName='PostToolUse';additionalContext='R-018: Hay pruebas corriendo en segundo plano. No esperes pasivamente; ofrece ahora al usuario con botones que siguiente tarea o diseno adelantar en paralelo (usa relay-git-worktrees si toca codigo).'}}|ConvertTo-Json -Compress -Depth 4)
+                $msgs.Add('R-018: Hay pruebas corriendo en segundo plano. No esperes pasivamente; ofrece ahora al usuario con botones que siguiente tarea o diseno adelantar en paralelo (usa relay-git-worktrees si toca codigo).')
             }
+        }
+        $tc=$(if($e.PSObject.Properties['toolCall']){$e.toolCall}else{$null})
+        $tName=$(if($tc -and $tc.PSObject.Properties['name']){[string]$tc.name}else{''})
+        $tFile=$(if($tc -and $tc.PSObject.Properties['args'] -and $tc.args.PSObject.Properties['TargetFile']){[string]$tc.args.TargetFile}else{''})
+        $rulesFile=$(if($dir){Join-Path $dir '.context/reglas_proyecto.md'}else{''})
+        if($dir -and $tName -in @('write_to_file','replace_file_content','multi_replace_file_content') -and $tFile -and [IO.File]::Exists($tFile) -and [IO.File]::Exists($rulesFile)){
+            $rel=$tFile.Replace('\','/')
+            if($rel -notmatch '(?i)/(?:\.context|tests|\.git|node_modules)/'){
+                Import-Module (Join-Path $PSScriptRoot 'RulesCheck.psm1') -Force
+                $rc=Test-AgentOpsRules -RulesPath $rulesFile -Path @($tFile) -Scope todas
+                if(@($rc.Violations).Count){
+                    $vList=(@($rc.Violations|Select-Object -First 3|ForEach-Object {"$($_.Rule) (linea $($_.Line)): $($_.Text)"}) -join '; ')
+                    $msgs.Add("ALERTA DE REGLAS (.context/reglas_proyecto.md): El archivo editado viola: $vList. Corrigelo antes de continuar.")
+                }elseif(@($rc.ReviewRules).Count){
+                    $rIds=(@($rc.ReviewRules|Select-Object -First 5|ForEach-Object {$_.Id}) -join ', ')
+                    $msgs.Add("Recordatorio de reglas manuales ($rIds): verifica .context/reglas_proyecto.md antes de entregar.")
+                }
+            }
+        }
+        if($msgs.Count){
+            $out=(@{hookSpecificOutput=@{hookEventName='PostToolUse';additionalContext=($msgs -join "`n")}}|ConvertTo-Json -Compress -Depth 4)
         }
     }
 }catch{}

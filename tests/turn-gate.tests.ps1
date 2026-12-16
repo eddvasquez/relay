@@ -225,6 +225,17 @@ Test 'active temporary processes in .context/active-processes.json block TurnGat
     $g2=Test-AgentOpsTurnGate -ProjectPath $p -StateDir $s -SessionId 'ap2'
     Assert ($g2.Decision -eq 'ALLOW' -and $g2.Status -eq 'NOT_PILOT') ($g2|ConvertTo-Json)
 }
+Test 'consumer project with .context/reglas_proyecto.md blocks TurnGate (RULES_VIOLATED) when modified file violates Detectar/Exigir' {
+    $p=Join-Path $script:base ('cons-'+[guid]::NewGuid().ToString('N').Substring(0,6));[IO.Directory]::CreateDirectory($p)|Out-Null;& git init -q -b main $p
+    & git -C $p config user.name Tests;& git -C $p config user.email tests@localhost
+    Put $p '.context/reglas_proyecto.md' "# Reglas`n`n### R-001 [prohibido-afirmar] [ámbito: todas] [estado: activa]`n- Regla: Nunca prometer retorno garantizado.`n- Detectar: `"retorno garantizado`"`n"
+    Put $p 'landing.md' 'Oferta con retorno garantizado.'
+    $g=Test-AgentOpsTurnGate -ProjectPath $p -StateDir (State) -SessionId 'rc1'
+    Assert ($g.Decision -eq 'BLOCK' -and $g.Status -eq 'RULES_VIOLATED' -and $g.Reason -match 'R-001') ($g|ConvertTo-Json -Depth 4)
+    Put $p 'landing.md' 'Oferta clara y verificable.'
+    $gOk=Test-AgentOpsTurnGate -ProjectPath $p -StateDir (State) -SessionId 'rc2'
+    Assert ($gOk.Decision -eq 'ALLOW') ($gOk|ConvertTo-Json -Depth 4)
+}
 Write-Host "Turn gate: $script:passed passed, $script:failed failed. Fixtures: $script:base"
 if(-not $script:failed){Remove-TestFixtures $script:base}
 if($script:failed){exit 1}
