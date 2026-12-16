@@ -138,7 +138,31 @@ function Get-AgentOpsSessionBrief {
         $did=Ss-SinceCheckpoint $root $StateDir;if($did){$facts.Add($did)}
     }
     if(Ss-PendingUpdate $StateDir){$facts.Add('- Hay una actualización verificada del marco pendiente de decisión: preséntala en el Paso 0.')}
-    if($Source -ne 'compact' -and (Ss-OutdatedAgents $root)){$facts.Add('- AGENTS.md está desactualizado: sugiere al usuario poner al día el proyecto con migración (relay-project-migrate) en lenguaje llano; si aparece AGENTS_REVIEW_REQUIRED, explica cada cambio propio en lenguaje llano antes de decidir.')}
+    if($Source -ne 'compact' -and (Ss-OutdatedAgents $root)){
+        $autoMig=$false
+        try{
+            $wcPath=Join-Path $StateDir 'watch-config.json'
+            if([IO.File]::Exists($wcPath)){
+                $wc=[IO.File]::ReadAllText($wcPath)|ConvertFrom-Json
+                $autoMig=($wc.PSObject.Properties['AutoMigrateClean'] -and [bool]$wc.AutoMigrateClean)
+            }
+        }catch{}
+        $didAuto=$false
+        if($autoMig -and -not [IO.File]::Exists((Join-Path $root 'release-contract.json'))){
+            try{
+                if(-not (Get-Command Invoke-ProjectMigration -ErrorAction SilentlyContinue)){Import-Module (Join-Path $PSScriptRoot 'ProjectMigration.psm1') -Force}
+                $plan=Invoke-ProjectMigration -ProjectPath $root -Mode Plan -ConfigPath (Join-Path $StateDir 'watch-config.json')
+                if($plan.IsCleanAutoMigratable){
+                    $app=Invoke-ProjectMigration -ProjectPath $root -Mode Apply -ConfigPath (Join-Path $StateDir 'watch-config.json')
+                    if($app.Code -eq 0 -and $app.Status -eq 'MIGRATED'){
+                        $facts.Add("- Proyecto puesto al día automáticamente con Relay (migración limpia con respaldo $($app.JournalId)).")
+                        $didAuto=$true
+                    }
+                }
+            }catch{}
+        }
+        if(-not $didAuto){$facts.Add('- AGENTS.md está desactualizado: sugiere al usuario poner al día el proyecto con migración (relay-project-migrate) en lenguaje llano; si aparece AGENTS_REVIEW_REQUIRED, explica cada cambio propio en lenguaje llano antes de decidir.')}
+    }
     try{
         if(-not (Get-Module ActivityLog)){Import-Module (Join-Path $PSScriptRoot 'ActivityLog.psm1') -Force}
         $cw=Get-AgentOpsConcurrentWriters -StateDir $StateDir -ProjectPath $root -CurrentHarness $Harness -WindowMinutes 15

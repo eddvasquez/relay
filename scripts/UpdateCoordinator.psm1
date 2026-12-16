@@ -317,7 +317,7 @@ function Initialize-AgentOpsUpdate {
 function Invoke-AgentOpsUpdate {
     [CmdletBinding(SupportsShouldProcess=$true)]
     param([string]$ConfigPath=(Join-Path $env:LOCALAPPDATA 'AgentOps/watch-config.json'),
-          [ValidateSet('Check','Prepare','Apply','Defer','Repair')][string]$Action='Check',
+          [ValidateSet('Check','Prepare','Apply','Defer','Repair','HotReload')][string]$Action='Check',
           [string]$SessionId='',[switch]$BeginSession,[string]$CandidateSha='',[string]$RepoUrl='',
           [switch]$Background,[switch]$Worker,[scriptblock]$Verifier,[scriptblock]$GitRunner,[scriptblock]$TaskController)
     $s=$null;$mutex=Up-Mutex 'Update';$owned=$false
@@ -363,9 +363,10 @@ function Invoke-AgentOpsUpdate {
             if(Up-WorkerAlive $s.Candidate.Worker){try{Stop-NativeProcessTree -ProcessId ([int]$s.Candidate.Worker.Id)}catch{}}
             $s.Candidate.Status='FAILED';$s.Candidate.Approved=$false;$s.LastError='Preparation worker stopped or timed out; active release preserved.';Up-Save $s
         }
+        $autoUpdate=($s.Config -is [System.Collections.IDictionary] -and $s.Config.Contains('AutoUpdate') -and [bool]$s.Config['AutoUpdate'])
         if($Action -eq 'Check'){
             if($s.Candidate.Count -and $s.Candidate.Status -eq 'PREPARING'){$r=Up-Result $s 'PREPARING';$r.SessionId=$SessionId;return [pscustomobject]$r}
-            if($BeginSession -and $s.Candidate.Count -and $s.Candidate.Status -eq 'READY' -and $s.Candidate.Approved -and $s.Candidate.SessionId -ne $SessionId){
+            if($BeginSession -and $s.Candidate.Count -and $s.Candidate.Status -eq 'READY' -and ($s.Candidate.Approved -or $autoUpdate) -and $s.Candidate.SessionId -ne $SessionId){
                 Up-Apply $s $TaskController;$r=Up-Result $s 'UPDATED';$r.SessionId=$SessionId;return [pscustomobject]$r
             }
             $s.LastAttemptUtc=[datetime]::UtcNow.ToString('o');$clock=[Diagnostics.Stopwatch]::StartNew()
@@ -398,7 +399,25 @@ function Invoke-AgentOpsUpdate {
             if(-not $s.Candidate.Count -or $s.Candidate.Sha -ne $sha){$s.Candidate=@{Sha=$sha;Status='DETECTED';Path=$null;VerifiedCI=$true;Summary=@($evidence.Summary);SessionId='';Approved=$false;Worker=@{}}}
             $s.LastSuccessfulCheckUtc=[datetime]::UtcNow.ToString('o');$s.LastError=$null;Up-Save $s
             $status=if($s.Candidate.Status -eq 'READY' -and $s.Candidate.Approved){'READY_NEXT_SESSION'}elseif($s.Deferred.Count -and $s.Deferred.Sha -eq $sha -and $s.Deferred.SessionId -eq $SessionId){'DEFERRED'}else{'UPDATE_AVAILABLE'}
+            if($status -eq 'UPDATE_AVAILABLE' -and $autoUpdate -and -not $Worker){
+                $s.Candidate.SessionId=$SessionId;$s.Candidate.Approved=$true;Up-Save $s
+                $workerId=Up-LaunchWorker $s $ConfigPath
+                $r=Up-Result $s 'PREPARING';$r.WorkerId=$workerId;$r.NeedsUserChoice=$false;$r.SessionId=$SessionId;return [pscustomobject]$r
+            }
             $r=Up-Result $s $status;$r.NeedsUserChoice=$status -eq 'UPDATE_AVAILABLE';$r.SessionId=$SessionId;return [pscustomobject]$r
+        }
+        if($Action -eq 'HotReload'){
+            if($CandidateSha -and $CandidateSha -match '^[a-f0-9]{40}$' -and (-not $s.Candidate.Count -or $s.Candidate.Sha -ne $CandidateSha)){
+                $s.Candidate=@{Sha=$CandidateSha;Status='DETECTED';Path=$null;VerifiedCI=$true;Summary=@();SessionId=$SessionId;Approved=$true;Worker=@{}}
+            }
+            if($s.Candidate.Count -and $s.Candidate.Status -ne 'READY'){
+                $s.Candidate.SessionId=$SessionId;$s.Candidate.Approved=$true;Up-Save $s
+                Up-Prepare $s $GitRunner
+            }
+            if($s.Candidate.Count -and $s.Candidate.Status -eq 'READY'){Up-Apply $s $TaskController}
+            $r=Up-Result $s 'UPDATED';$r['HotReload']=$true;$r['ReReadRequired']=$true
+            $r['Note']='Relay actualizado en caliente: relee AGENTS.md y .context/ antes de continuar.'
+            return [pscustomobject]$r
         }
         if($CandidateSha -notmatch '^[a-f0-9]{40}$' -or -not $s.Candidate.Count -or $s.Candidate.Sha -ne $CandidateSha){throw 'Decision must refer to the exact verified candidate shown to the user.'}
         if($Action -eq 'Defer'){$s.Deferred=@{Sha=$CandidateSha;SessionId=$SessionId};$s.Candidate.Approved=$false;Up-Save $s;return [pscustomobject](Up-Result $s 'DEFERRED')}

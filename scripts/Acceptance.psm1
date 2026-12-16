@@ -27,7 +27,7 @@ function Ac-Read([string]$path){
         if($line -match '^##\s+(.+)$'){$section=$Matches[1].Trim();continue}
         switch($section){
             'Petición literal'{if($line -match '^>\s?(.*)$'){$c.Request+=$(if($c.Request){"`n"}else{''})+$Matches[1]}}
-            'Criterios'{if($line -match '^- (C\d+): (.+)$'){$c.Criteria+=[pscustomobject]@{Id=$Matches[1];Text=$Matches[2]}}}
+            'Criterios'{if($line -match '^- (C\d+|CP\d+): (.+)$'){$c.Criteria+=[pscustomobject]@{Id=$Matches[1];Text=$Matches[2]}}}
             'No se toca'{if($line -match '^- (I\d+): (.+)$'){$id=$Matches[1];$parts=$Matches[2] -split '\s\|\s',2;$c.Invariants+=[pscustomobject]@{Id=$id;Text=$parts[0].Trim();Pattern=$(if($parts.Count -gt 1){$parts[1].Trim()}else{''})}}}
             'Fuentes del proyecto'{if($line -match '^- (.+)$'){$c.Sources+=$Matches[1].Trim()}}
         }
@@ -53,13 +53,17 @@ function Ac-Fingerprint([string]$root,$contract,[string[]]$deliverables){
 function New-AgentOpsAcceptance {
     [CmdletBinding()]
     param([Parameter(Mandatory=$true)][string]$ProjectPath,[Parameter(Mandatory=$true)][string]$Request,
-          [Parameter(Mandatory=$true)][string[]]$Criteria,[string[]]$Invariants=@(),[string[]]$Sources=@())
+          [Parameter(Mandatory=$true)][string[]]$Criteria,[string[]]$Invariants=@(),[string[]]$Sources=@(),[string]$Perspective='')
     $root=Ac-Root $ProjectPath
     $id=[datetime]::Now.ToString('yyyyMMdd-HHmmss')+'-'+[guid]::NewGuid().ToString('N').Substring(0,4)
     $b=New-Object Collections.Generic.List[string]
-    $b.Add("# Contrato de aceptación $id");$b.Add('');$b.Add('Estado: abierto');$b.Add('Ronda: 0');$b.Add('')
+    $b.Add("# Contrato de aceptación $id");$b.Add('');$b.Add('Estado: abierto');$b.Add('Ronda: 0')
+    if($Perspective){$b.Add("Perspectiva: $Perspective")}
+    $b.Add('')
     $b.Add('## Petición literal');foreach($l in ($Request -split '\r?\n')){$b.Add('> '+$l)};$b.Add('')
-    $b.Add('## Criterios');$n=0;foreach($x in $Criteria){$n++;$b.Add("- C${n}: $x")};$b.Add('')
+    $b.Add('## Criterios');$n=0;foreach($x in $Criteria){$n++;$b.Add("- C${n}: $x")}
+    if($Perspective -and $Perspective -notmatch '(?i)^sin perspectiva$'){$b.Add("- CP1: Aplicar el criterio y rigor de la perspectiva: $Perspective")}
+    $b.Add('')
     $b.Add('## No se toca');$n=0;foreach($x in $Invariants){$n++;$b.Add("- I${n}: $x")};$b.Add('')
     $b.Add('## Fuentes del proyecto');foreach($x in $Sources){$b.Add("- $x")};$b.Add('')
     $b.Add('## Alcance');$b.Add($script:scope)

@@ -123,7 +123,7 @@ function Invoke-ProjectMigration {
           [string]$AgentsCandidatePath='',[string]$ExpectedAgentsHash='',[string]$ApprovedRemovalsPath='',
           [string]$Journal='',[switch]$Commit,
           [scriptblock]$ReleaseResolver,[scriptblock]$FaultHook)
-    $r=[ordered]@{Code=0;Status='PLANNED';Project=$null;Actions=@();ImportSources=@();AgentsHash=$null;AgentsProposal=$null;MissingLines=@();HarnessInstructions=@();UpToDate=$false;GitHook=$null;Deferred=$false;Issues=@();Conflicts=@();RescueManifest=$null;Journal=$null;JournalId=$null;RestoreRef=$null;Commit=$null}
+    $r=[ordered]@{Code=0;Status='PLANNED';Project=$null;Actions=@();ImportSources=@();AgentsHash=$null;AgentsProposal=$null;MissingLines=@();HarnessInstructions=@();UpToDate=$false;IsCleanAutoMigratable=$false;GitHook=$null;Deferred=$false;Issues=@();Conflicts=@();RescueManifest=$null;Journal=$null;JournalId=$null;RestoreRef=$null;Commit=$null}
     $updateLock=$null;$syncLock=$null;$u=$false;$l=$false;$pending=$null;$project=$null;$cfg=$null;$applying=$false;$metadataComplete=$false
     try{
         if(-not [IO.File]::Exists($ConfigPath)){$r.Code=2;$r.Status='INSTALLATION_REQUIRED';return [pscustomobject]$r}
@@ -262,6 +262,7 @@ function Invoke-ProjectMigration {
         $r.Actions=@($actions);$canCommit=$false
         $registry=Pm-Child $project '.context/agent-ops.json'
         if(-not $actions.Count -and [IO.File]::Exists($registry)){$r.UpToDate=((Pm-Read $registry).TemplateHash -eq $templateHash)}
+        $r.IsCleanAutoMigratable=($r.Code -eq 0 -and $r.Status -eq 'PLANNED' -and -not $r.UpToDate -and @($r.Conflicts).Count -eq 0 -and @($r.MissingLines).Count -eq 0 -and -not $r.AgentsProposal)
         if($Commit){
             $top=(& $script:coordinator {param($p) Up-GitOk @('-C',$p,'rev-parse','--show-toplevel') 5 $null} $project).Trim()
             if((Pm-Root $top) -ne $project){throw 'Commit requires the project Git root.'}

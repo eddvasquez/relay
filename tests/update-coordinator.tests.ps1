@@ -568,6 +568,16 @@ Test 'Up-CIProof queries GitHub Actions without status=success so re-run jobs ar
     Assert ($us -match 'actions/workflows/windows-tests\.yml/runs\?event=push&head_sha=' -and $us -notmatch '&status=success&') 'Up-CIProof still filters by status=success'
     Assert ($us -match "\`$_\.status -eq 'completed' -and \`$_\.conclusion -eq 'success'") 'Up-CIProof missing strict completion/conclusion check'
 }
+Test 'AutoUpdate prepares DETECTED in background, activates READY at session start, and HotReload returns ReReadRequired' {
+    $f=Fixture;$new=Publish $f;Run $f|Out-Null
+    $s=Get-Content -LiteralPath $f.StatePath -Raw|ConvertFrom-Json
+    $s.Config|Add-Member -NotePropertyName 'AutoUpdate' -NotePropertyValue $true -Force
+    [IO.File]::WriteAllText($f.StatePath,($s|ConvertTo-Json -Depth 40))
+    $r1=Invoke-AgentOpsUpdate -ConfigPath $f.ConfigPath -Action Check -SessionId 'auto1' -BeginSession -Verifier $script:proof -TaskController $script:tasks
+    Assert ($r1.Code -eq 0 -and ($r1.Status -eq 'PREPARING' -or $r1.Status -eq 'READY_NEXT_SESSION') -and -not $r1.NeedsUserChoice) ($r1|ConvertTo-Json -Depth 4)
+    $rHot=Invoke-AgentOpsUpdate -ConfigPath $f.ConfigPath -Action HotReload -SessionId 'auto1' -CandidateSha $new -Verifier $script:proof -TaskController $script:tasks
+    Assert ($rHot.Code -eq 0 -and $rHot.Status -eq 'UPDATED' -and $rHot.ActiveSha -eq $new -and $rHot.ReReadRequired) ($rHot|ConvertTo-Json -Depth 4)
+}
 Write-Host "Update results: $script:passed passed, $script:failed failed. Fixtures: $script:base"
 if(-not $script:failed){Remove-TestFixtures $script:base}
 if($script:failed){exit 1}

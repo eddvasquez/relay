@@ -169,6 +169,26 @@ Test 'an open acceptance contract without passing review blocks functional commi
     $unblocked=Test-AgentOpsPreCommit -RepositoryPath $r
     Assert ($unblocked.Code -eq 0 -and $unblocked.Status -eq 'PASSED') ($unblocked|ConvertTo-Json -Depth 5)
 }
+Test 'ad/analytics IDs and private terms from privacy-terms.json are blocked in staged lines and outgoing push without echoing values' {
+    $r=Repo
+    $ptFile=Join-Path $script:base 'privacy-terms.json'
+    [IO.File]::WriteAllText($ptFile,(@('Clinica Horizonte')|ConvertTo-Json),$utf8)
+    $prevPt=$env:AGENT_OPS_PRIVACY_TERMS_PATH
+    try{
+        $env:AGENT_OPS_PRIVACY_TERMS_PATH=$ptFile
+        Put $r 'src/pixel.js' "const ad='act_9876543210'; const client='Clinica Horizonte';`n"
+        Put $r 'CHANGELOG.md' "# Changelog`n`n## [Unreleased]`n- Pixel.`n"
+        & git -C $r add -- src/pixel.js CHANGELOG.md
+        $res=Test-AgentOpsPreCommit -RepositoryPath $r
+        $json=$res|ConvertTo-Json -Depth 5
+        Assert ($res.Code -eq 1 -and (@($res.Issues|Where-Object {$_.Check -match 'privacy'}).Count -ge 2)) $json
+        Assert ($json -notmatch '9876543210' -and $json -notmatch 'Clinica Horizonte') 'Private value echoed in pre-commit output'
+        $outCheck=Test-AgentOpsOutgoingPrivacy -RepositoryPath $r
+        Assert ($outCheck.Code -eq 1 -and $outCheck.Status -eq 'BLOCKED') ($outCheck|ConvertTo-Json -Depth 5)
+    }finally{
+        $env:AGENT_OPS_PRIVACY_TERMS_PATH=$prevPt
+    }
+}
 Write-Host "Pre-commit review:$script:passed passed, $script:failed failed. Fixtures: $script:base"
 if(-not $script:failed){Remove-TestFixtures $script:base}
 if($script:failed){exit 1}

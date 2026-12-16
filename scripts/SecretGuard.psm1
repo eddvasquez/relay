@@ -2,7 +2,7 @@
 # Credential guard (before each tool action). One policy for every harness: Claude Code and Antigravity ask the
 # user; Codex cannot ask before a tool, so it blocks and the agent explains. Only paths and commands count,
 # never the text an agent writes. Installed once per user, so it protects every project on the computer.
-Import-Module (Join-Path $PSScriptRoot 'HookIO.psm1') -Force
+if(-not (Get-Command Read-AgentOpsHookInput -ErrorAction SilentlyContinue)){Import-Module (Join-Path $PSScriptRoot 'HookIO.psm1') -Force}
 $script:examples='^\.env\.(example|sample|template|dist)$'
 $script:dataExt='^(json|ya?ml|toml|ini|cfg|conf|env|txt|xml|properties)$'
 $script:keyExt='^(pem|key|pfx|p12|jks|keystore|kdbx)$'
@@ -84,11 +84,58 @@ function Get-AgentOpsSecretDecision {
     return [pscustomobject]@{Decision='ASK';Targets=$targets;Reason="Relay protege los archivos de credenciales ($list). ¿Permites esta acción?"}
 }
 
+function Sg-WorkspacePath($Event){
+    if($Event.PSObject.Properties['workspacePaths']){$p=[string](@($Event.workspacePaths)|Select-Object -First 1);if($p){return $p}}
+    if($Event.PSObject.Properties['cwd'] -and $Event.cwd){return [string]$Event.cwd}
+    return ''
+}
+
+function Test-AgentOpsSecretGuardEvent {
+    [CmdletBinding()]
+    param([ValidateSet('claude','codex','antigravity')][string]$Harness,[Parameter(Mandatory)][string]$Json)
+    $ev=$Json.TrimStart([char]0xFEFF)|ConvertFrom-Json
+    $d=Get-AgentOpsSecretDecision -Harness $Harness -Event $ev
+    if($d.Decision -ne 'ALLOW'){return [pscustomobject]@{Decision=$d.Decision.ToLowerInvariant();Reason=$d.Reason}}
+    $cmds=@()
+    if($Harness -eq 'antigravity'){
+        $args=$(if($ev.PSObject.Properties['toolCall']){$ev.toolCall.args}else{$null})
+        $c=Sg-Text $args 'CommandLine';if($c){$cmds+=$c}
+    }else{
+        $in=$(if($ev.PSObject.Properties['tool_input']){$ev.tool_input}else{$null})
+        $c=Sg-Text $in 'command';if($c){$cmds+=$c}
+    }
+    $ws=Sg-WorkspacePath $ev
+    if($ws -and [IO.Directory]::Exists($ws)){
+        foreach($cmd in $cmds){
+            if($cmd -match '(?i)\b(scp|rsync|sftp|lftp|vercel|netlify|wrangler)\b|\bfirebase\s+deploy\b|\baws\s+s3\s+sync\b'){
+                if(-not (Get-Command Test-AgentOpsDeploySurface -ErrorAction SilentlyContinue)){Import-Module (Join-Path $PSScriptRoot 'DeployAudit.psm1') -Force}
+                $scanPath=$ws
+                foreach($sub in @('dist','build','public','out','www','site')){
+                    if($cmd -match ("(?i)(?:^|[\s`'""/\\])"+$sub+"(?:$|[\s`'""/\\])") -and [IO.Directory]::Exists((Join-Path $ws $sub))){$scanPath=Join-Path $ws $sub;break}
+                }
+                $da=Test-AgentOpsDeploySurface -Path $scanPath
+                if($da.Status -eq 'BLOCKED'){
+                    $sample=@($da.Findings|Select-Object -First 3|ForEach-Object {$_.Path}) -join ', '
+                    return [pscustomobject]@{Decision='block';Reason="Relay: despliegue bloqueado por auditoría WSTG-CONF-03 ($($da.Summary): $sample). Ejecuta check-deploy.ps1 y limpia los archivos expuestos antes de publicar."}
+                }
+            }
+            if($cmd -match '(?i)\bgit\s+push\b|\bgh\s+pr\s+create\b'){
+                if(-not (Get-Command Test-AgentOpsOutgoingPrivacy -ErrorAction SilentlyContinue)){Import-Module (Join-Path $PSScriptRoot 'PreCommitCheck.psm1') -Force}
+                $op=Test-AgentOpsOutgoingPrivacy -RepositoryPath $ws
+                if($op.Code -ne 0){
+                    return [pscustomobject]@{Decision='block';Reason="Relay: push/PR bloqueado por privacidad ($($op.Summary)). Quita IDs publicitarios, datos privados o credenciales antes de subir a GitHub."}
+                }
+            }
+        }
+    }
+    return [pscustomobject]@{Decision='allow';Reason=''}
+}
+
 # --- Per-user installation in the three harnesses -------------------------------------------------------
 # The shared launcher lives in HookIO (Install-AgentOpsHookLauncher).
 # Claude: one filtered handler per suspicious pattern, so ordinary actions never start a process.
 $script:pathGlobs=@('.env*','*secret*','*Secret*','*SECRET*','*credential*','*Credential*','*CREDENTIAL*','*.pem','*.key','*.pfx','*.p12','*.jks','*.keystore','*.kdbx','*.tfstate*','*.tfvars','id_rsa*','id_dsa*','id_ecdsa*','id_ed25519*','google-ads.y*ml','.npmrc','.pypirc','.netrc','.htpasswd*','token.json','wp-config.php*')
-$script:commandWords=@('.env','secret','Secret','SECRET','credential','Credential','CREDENTIAL','.pem','.key','.pfx','.p12','.jks','keystore','.kdbx','.tfstate','.tfvars','id_rsa','id_dsa','id_ecdsa','id_ed25519','google-ads','.npmrc','.pypirc','.netrc','.htpasswd','token.json','wp-config.php')
+$script:commandWords=@('.env','secret','Secret','SECRET','credential','Credential','CREDENTIAL','.pem','.key','.pfx','.p12','.jks','keystore','.kdbx','.tfstate','.tfvars','id_rsa','id_dsa','id_ecdsa','id_ed25519','google-ads','.npmrc','.pypirc','.netrc','.htpasswd','token.json','wp-config.php','git push','gh pr create','scp','rsync','sftp','lftp','vercel','netlify','wrangler','firebase deploy','aws s3 sync')
 function Sg-ClaudeGroup([string]$launcher){
     $runArgs=@('-NoProfile','-ExecutionPolicy','Bypass','-File',$launcher,'-Hook','secret-guard','-Harness','claude')
     $rules=@();foreach($g in $script:pathGlobs){$rules+="Read(//**/$g)";$rules+="Edit(//**/$g)"}
@@ -226,4 +273,4 @@ function Install-AgentOpsSecretGuard {
     }catch{$res.Code=1;$res.Status='FAILED';$res.Issues=@($_.Exception.Message)}
     return [pscustomobject]$res
 }
-Export-ModuleMember -Function Test-AgentOpsSecretPath,Find-AgentOpsSecretInCommand,Get-AgentOpsToolTargets,Get-AgentOpsSecretDecision,Install-AgentOpsSecretGuard,Select-AgentOpsEntriesWithout
+Export-ModuleMember -Function Test-AgentOpsSecretPath,Find-AgentOpsSecretInCommand,Get-AgentOpsToolTargets,Get-AgentOpsSecretDecision,Test-AgentOpsSecretGuardEvent,Install-AgentOpsSecretGuard,Select-AgentOpsEntriesWithout

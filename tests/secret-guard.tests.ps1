@@ -282,6 +282,35 @@ Test 'install registers the Codex permission request hook, idempotently, and uni
     $x=[IO.File]::ReadAllText($paths.CodexHooksPath)|ConvertFrom-Json
     Assert (-not ($x.PSObject.Properties['hooks'] -and $x.hooks.PSObject.Properties['PermissionRequest'])) 'Uninstall left the hook'
 }
+Test 'public deploy and git push / gh pr create are blocked when DeployAudit or OutgoingPrivacy fails, and allowed when clean' {
+    $runHook={param($json)
+        $psi=New-Object Diagnostics.ProcessStartInfo;$psi.FileName=(Get-Process -Id $PID).Path
+        $psi.Arguments='-NoProfile -ExecutionPolicy Bypass -File "'+(Join-Path $source 'scripts/secret-guard-hook.ps1')+'" -Harness antigravity'
+        $psi.UseShellExecute=$false;$psi.CreateNoWindow=$true;$psi.RedirectStandardInput=$true;$psi.RedirectStandardOutput=$true;$psi.RedirectStandardError=$true;$psi.StandardOutputEncoding=$utf8
+        $p=[Diagnostics.Process]::Start($psi);$b=$utf8.GetBytes($json);$p.StandardInput.BaseStream.Write($b,0,$b.Length);$p.StandardInput.Close()
+        $et=$p.StandardError.ReadToEndAsync();$o=$p.StandardOutput.ReadToEnd();if(-not $p.WaitForExit(30000)){try{$p.Kill()}catch{};throw 'Hook timed out'};$null=$et.GetAwaiter().GetResult();$o.Trim()|ConvertFrom-Json}
+    $proj=NewDir 'webproj'
+    & git -C $proj init -q -b main
+    & git -C $proj config user.name Tests;& git -C $proj config user.email tests@localhost
+    [IO.File]::WriteAllText((Join-Path $proj 'index.html'),'<h1>Hola</h1>',$utf8)
+    & git -C $proj add index.html;& git -C $proj commit -q --no-verify -m init
+    # 1. Public deploy blocked when .env or debug.log exists in publish folder (dist), allowed once clean
+    $dist=Join-Path $proj 'dist';[IO.Directory]::CreateDirectory($dist)|Out-Null
+    [IO.File]::WriteAllText((Join-Path $dist 'index.html'),'<h1>Hola</h1>',$utf8)
+    [IO.File]::WriteAllText((Join-Path $dist 'debug.log'),'leak',$utf8)
+    $evDeploy=@{toolCall=@{name='run_command';args=@{CommandLine='scp -r dist user@host:/var/www/html'}};workspacePaths=@($proj)}|ConvertTo-Json -Depth 6
+    $dRes=& $runHook $evDeploy
+    Assert ($dRes.decision -eq 'deny' -and $dRes.reason -match 'check-deploy|despliegue|debug\.log|WSTG-CONF-03') ($dRes|ConvertTo-Json -Depth 4)
+    Remove-Item (Join-Path $dist 'debug.log') -Force
+    $dClean=& $runHook $evDeploy
+    Assert ($dClean.decision -eq 'allow') ($dClean|ConvertTo-Json -Depth 4)
+    # 2. git push blocked when outgoing commit adds an ad ID or private term
+    [IO.File]::WriteAllText((Join-Path $proj 'pixel.js'),"const id='act_9876543210';",$utf8)
+    & git -C $proj add pixel.js;& git -C $proj commit -q --no-verify -m pixel
+    $evPush=@{toolCall=@{name='run_command';args=@{CommandLine='git push origin main'}};workspacePaths=@($proj)}|ConvertTo-Json -Depth 6
+    $pRes=& $runHook $evPush
+    Assert ($pRes.decision -eq 'deny' -and $pRes.reason -match 'privacidad|publicitaria|push') ($pRes|ConvertTo-Json -Depth 4)
+}
 Write-Host "Secret guard: $script:passed passed, $script:failed failed. Fixtures: $script:base"
 if(-not $script:failed){Remove-TestFixtures $script:base}
 if($script:failed){exit 1}

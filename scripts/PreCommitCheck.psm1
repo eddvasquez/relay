@@ -6,7 +6,7 @@
 Import-Module (Join-Path $PSScriptRoot 'NativeProcess.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Versioning.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'SecretScan.psm1') -Force
-Import-Module (Join-Path $PSScriptRoot 'SecretGuard.psm1') -Force
+if(-not (Get-Command Test-AgentOpsSecretPath -ErrorAction SilentlyContinue)){Import-Module (Join-Path $PSScriptRoot 'SecretGuard.psm1') -Force}
 Import-Module (Join-Path $PSScriptRoot 'Acceptance.psm1') -Force
 $script:marker='agent-ops:pre-commit'
 $script:hookVersion='1'
@@ -35,6 +35,38 @@ function Pc-VersioningFix([string]$message){
     if($message -match '(?:require an entry in|without an entry in) ([^\s]+?)\.?$'){return "Añade una línea en la sección '## [Unreleased]' de $($Matches[1]) que describa el cambio, prepárala junto al resto (git add) y vuelve a guardar."}
     return 'Corrige lo que indica el mensaje y vuelve a guardar. Para ver el detalle, ejecuta check-versioning.ps1 del marco.'
 }
+function Pc-PrivacyTerms([string]$overridePath=''){
+    $p=$(if($overridePath){$overridePath}elseif($env:AGENT_OPS_PRIVACY_TERMS_PATH){$env:AGENT_OPS_PRIVACY_TERMS_PATH}else{Join-Path $env:LOCALAPPDATA 'AgentOps/privacy-terms.json'})
+    if(-not $p -or -not [IO.File]::Exists($p)){return @()}
+    try{
+        $raw=[IO.File]::ReadAllText($p)|ConvertFrom-Json
+        return @($raw|ForEach-Object {[string]$_}|Where-Object {$_.Trim().Length -ge 3})
+    }catch{return @()}
+}
+function Pc-HasAdOrAnalyticsId([string]$line){
+    if(-not $line){return $false}
+    if($line -match '\bact_\d{6,}\b'){return $true}
+    if($line -match '\bAW-\d{6,}\b'){return $true}
+    if($line -match '\bGTM-(?!XXXX\b)[A-Z0-9]{4,}\b'){return $true}
+    if($line -match '\bG-(?!XXXXXX\b)[A-Z0-9]{6,}\b'){return $true}
+    if($line -match '(?i)(customer[_\s-]*id|google[_\s-]*ads|ad[_\s-]*account).*\b(?!000-000-0000\b)\d{3}-\d{3}-\d{4}\b'){return $true}
+    return $false
+}
+function Pc-ScanDiffPrivacy([string]$diff,[string[]]$terms){
+    $sec=@{};$adIds=@{};$priv=@{}
+    $file=$null
+    foreach($line in ($diff -split "\r?\n")){
+        if($line.StartsWith('+++ ')){$file=$(if($line -eq '+++ /dev/null'){$null}else{$line.Substring(4) -replace '^b/',''});continue}
+        if(-not $file -or -not $line.StartsWith('+')){continue}
+        $added=$line.Substring(1)
+        if(-not $sec.ContainsKey($file) -and (Test-AgentOpsSecret $added)){$sec[$file]=$true}
+        if(-not $adIds.ContainsKey($file) -and (Pc-HasAdOrAnalyticsId $added)){$adIds[$file]=$true}
+        if(-not $priv.ContainsKey($file) -and $terms.Count){
+            foreach($t in $terms){if($added -match ('(?i)\b'+[regex]::Escape($t)+'\b')){$priv[$file]=$true;break}}
+        }
+    }
+    return @{Secrets=$sec;AdIds=$adIds;PrivacyTerms=$priv}
+}
 
 function Test-AgentOpsPreCommit {
     [CmdletBinding()]
@@ -48,13 +80,16 @@ function Test-AgentOpsPreCommit {
         $head=Invoke-Git $root @('rev-parse','--verify','-q','HEAD') -AllowFailure
         $against=$(if($head.ExitCode -eq 0){'HEAD'}else{'4b825dc642cb6eb9a060e54bf8d69288fbee4904'})
         $diff=(Invoke-Git $root @('-c','core.quotePath=false','diff','--cached','--no-color','--no-ext-diff','-U0','--diff-filter=ACMR',$against)).Output
-        $file=$null;$flagged=@{}
-        foreach($line in ($diff -split "\r?\n")){
-            if($line.StartsWith('+++ ')){$file=$(if($line -eq '+++ /dev/null'){$null}else{$line.Substring(4) -replace '^b/',''});continue}
-            if($file -and $line.StartsWith('+') -and -not $flagged.ContainsKey($file) -and (Test-AgentOpsSecret $line.Substring(1))){$flagged[$file]=$true}
-        }
-        foreach($f in ($flagged.Keys|Sort-Object)){
+        $terms=@(Pc-PrivacyTerms)
+        $scan=Pc-ScanDiffPrivacy $diff $terms
+        foreach($f in ($scan.Secrets.Keys|Sort-Object)){
             $issues+=Pc-Issue 'secrets' $f "Posible contraseña o clave en una línea nueva de $f." 'Quita la clave del archivo y guárdala fuera del proyecto (por ejemplo, en una variable de entorno). Si ya se compartió, cámbiala o revócala en el servicio.'
+        }
+        foreach($f in ($scan.AdIds.Keys|Sort-Object)){
+            $issues+=Pc-Issue 'privacy-ids' $f "Posible ID de cuenta publicitaria o analítica en una línea nueva de $f." 'Mueve los IDs reales de cuentas publicitarias o medición a configuración fuera de Git.'
+        }
+        foreach($f in ($scan.PrivacyTerms.Keys|Sort-Object)){
+            $issues+=Pc-Issue 'privacy-terms' $f "Posible dato privado de cliente o negocio en una línea nueva de $f." 'Reemplaza o anonimiza los nombres de clientes y datos privados antes de guardar en Git.'
         }
         $stagedRaw=(Invoke-Git $root @('-c','core.quotePath=false','diff','--cached','--name-only','--diff-filter=ACMR','-z')).Output
         foreach($sf in @($stagedRaw -split "`0"|Where-Object {$_}|Sort-Object -Unique)){
@@ -146,4 +181,39 @@ function Install-AgentOpsGitHook {
     $res.Status='INSTALLED'
     return [pscustomobject]$res
 }
-Export-ModuleMember -Function Test-AgentOpsPreCommit,Get-AgentOpsGitHookPlan,Get-AgentOpsGitHookBytes,Install-AgentOpsGitHook
+function Test-AgentOpsOutgoingPrivacy {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$RepositoryPath,[string]$PrivacyTermsPath='')
+    $issues=@()
+    try{
+        $root=(Resolve-Path -LiteralPath $RepositoryPath).Path
+        $terms=@(Pc-PrivacyTerms $PrivacyTermsPath)
+        $up=Invoke-Git $root @('rev-parse','--abbrev-ref','--symbolic-full-name','@{u}') -AllowFailure
+        $range=$(if($up.ExitCode -eq 0){"$($up.Output.Trim())..HEAD"}else{'4b825dc642cb6eb9a060e54bf8d69288fbee4904..HEAD'})
+        $head=Invoke-Git $root @('rev-parse','--verify','-q','HEAD') -AllowFailure
+        $diffs=@()
+        if($head.ExitCode -eq 0){$diffs+=@(Invoke-Git $root @('-c','core.quotePath=false','diff','--no-color','--no-ext-diff','-U0','--diff-filter=ACMR',$range) -AllowFailure).Output}
+        $staged=(Invoke-Git $root @('-c','core.quotePath=false','diff','--cached','--no-color','--no-ext-diff','-U0','--diff-filter=ACMR') -AllowFailure).Output
+        if($staged){$diffs+=@($staged)}
+        $names=@()
+        if($head.ExitCode -eq 0){$names+=(Invoke-Git $root @('-c','core.quotePath=false','diff','--name-only','--diff-filter=ACMR',$range) -AllowFailure).Output -split "\r?\n"}
+        $names+=(Invoke-Git $root @('-c','core.quotePath=false','diff','--cached','--name-only','--diff-filter=ACMR') -AllowFailure).Output -split "\r?\n"
+        foreach($nf in @($names|Where-Object {$_}|Select-Object -Unique)){
+            $norm=$nf -replace '\\','/'
+            if((Test-AgentOpsSecretPath $norm) -or ($norm -match '\.(sql|sqlite|sqlite3|db|bak|dump)$')){
+                $issues+=Pc-Issue 'privacy-files' $nf "Archivo sensible o base de datos en $nf." 'Quita el archivo sensible/DB antes de subir a GitHub.'
+            }
+        }
+        foreach($d in $diffs){
+            if(-not $d){continue}
+            $scan=Pc-ScanDiffPrivacy $d $terms
+            foreach($f in ($scan.Secrets.Keys|Sort-Object)){$issues+=Pc-Issue 'secrets' $f "Posible credencial en $f." 'Quita la credencial antes de subir.'}
+            foreach($f in ($scan.AdIds.Keys|Sort-Object)){$issues+=Pc-Issue 'privacy-ids' $f "Posible ID publicitario/analítica en $f." 'Quita el ID real antes de subir.'}
+            foreach($f in ($scan.PrivacyTerms.Keys|Sort-Object)){$issues+=Pc-Issue 'privacy-terms' $f "Posible dato privado de cliente/negocio en $f." 'Anonimiza el dato privado antes de subir.'}
+        }
+    }catch{$issues+=Pc-Issue 'error' $null $_.Exception.Message 'Revisa el repositorio.'}
+    $blocked=@($issues).Count -gt 0
+    $summary=$(if($blocked){"Se detectaron $(@($issues).Count) riesgos de privacidad o credenciales."}else{'Sin filtraciones detectadas.'})
+    return [pscustomobject]@{Code=$(if($blocked){1}else{0});Status=$(if($blocked){'BLOCKED'}else{'PASSED'});Summary=$summary;Issues=@($issues)}
+}
+Export-ModuleMember -Function Test-AgentOpsPreCommit,Test-AgentOpsOutgoingPrivacy,Get-AgentOpsGitHookPlan,Get-AgentOpsGitHookBytes,Install-AgentOpsGitHook

@@ -8,11 +8,12 @@ Import-Module (Join-Path $PSScriptRoot 'SecretGuard.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'HookIO.psm1') -Force
 $allow=$(if($Harness -eq 'antigravity'){'{"decision":"allow"}'}else{''})
 try{
-    $event=Read-AgentOpsHookInput|ConvertFrom-Json
-    $d=Get-AgentOpsSecretDecision -Harness $Harness -Event $event
-    if($d.Decision -eq 'ALLOW'){Write-AgentOpsHookOutput $allow;exit 0}
-    if($Harness -eq 'antigravity'){$out=[ordered]@{decision='ask';reason=$d.Reason}}
-    else{$out=[ordered]@{hookSpecificOutput=[ordered]@{hookEventName='PreToolUse';permissionDecision=$(if($d.Decision -eq 'DENY'){'deny'}else{'ask'});permissionDecisionReason=$d.Reason}}}
+    $raw=Read-AgentOpsHookInput
+    $res=Test-AgentOpsSecretGuardEvent -Harness $Harness -Json $raw
+    if($res.Decision -eq 'allow'){Write-AgentOpsHookOutput $allow;exit 0}
+    $dec=$(if($res.Decision -eq 'block' -or $res.Decision -eq 'deny'){'deny'}else{'ask'})
+    if($Harness -eq 'antigravity'){$out=[ordered]@{decision=$dec;reason=$res.Reason}}
+    else{$out=[ordered]@{hookSpecificOutput=[ordered]@{hookEventName='PreToolUse';permissionDecision=$dec;permissionDecisionReason=$res.Reason}}}
     Write-AgentOpsHookOutput ($out|ConvertTo-Json -Depth 5 -Compress)
     exit 0
 }catch{

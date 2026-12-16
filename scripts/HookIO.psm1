@@ -37,7 +37,7 @@ function Out-Hook([string]$t){if($t){$b=$utf8.GetBytes($t);$o=[Console]::OpenSta
 $allow=$(if($Harness -eq 'antigravity'){'{"decision":"allow"}'}else{''})
 $stateDir=$(if($env:AGENT_OPS_STATE_DIR){$env:AGENT_OPS_STATE_DIR}else{Join-Path $env:LOCALAPPDATA 'AgentOps'})
 $buffer=New-Object IO.MemoryStream;[Console]::OpenStandardInput().CopyTo($buffer);$bytes=$buffer.ToArray()
-$suspicious='(?i)\.env|secret|credential|\.pem|\.key\b|\.pfx|\.p12|\.jks|keystore|id_(rsa|dsa|ecdsa|ed25519)|google-ads|\.npmrc|\.pypirc|\.netrc|token\.json'
+$suspicious='(?i)\.env|secret|credential|\.pem|\.key\b|\.pfx|\.p12|\.jks|keystore|id_(rsa|dsa|ecdsa|ed25519)|google-ads|\.npmrc|\.pypirc|\.netrc|token\.json|\bgit\s+push\b|\bgh\s+pr\s+create\b|\b(scp|rsync|sftp|lftp|vercel|netlify|wrangler)\b|\bfirebase\s+deploy\b|\baws\s+s3\s+sync\b'
 if($Hook -eq 'secret-guard' -and $utf8.GetString($bytes) -notmatch $suspicious){Out-Hook $allow;exit 0}
 $frame=$null
 try{

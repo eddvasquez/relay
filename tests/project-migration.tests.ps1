@@ -344,6 +344,14 @@ Test 'active AGENTS.md template includes chrome-devtools MCP priority over Compu
     Assert ($tpl -match 'chrome-devtools' -and $tpl -match 'Computer Use|browser') 'templates/AGENTS.md missing chrome-devtools MCP priority rule'
     Assert ($tpl -match 'GIT_TERMINAL_PROMPT=0' -and $tpl -match 'NotificationTimeoutSeconds|TimeoutSeconds') 'templates/AGENTS.md missing non-interactive & timeout watchdog rule'
 }
+Test 'clean project migration sets IsCleanAutoMigratable=$true; custom AGENTS.md edits set it $false' {
+    $f=Fixture
+    $pClean=Invoke-ProjectMigration @f -Mode Plan
+    Assert ($pClean.PSObject.Properties['IsCleanAutoMigratable'] -and $pClean.IsCleanAutoMigratable) ($pClean|ConvertTo-Json -Depth 4)
+    Put $f.ProjectPath 'AGENTS.md' "# Custom`nRegla propia del cliente.`n"
+    $pCustom=Invoke-ProjectMigration @f -Mode Plan
+    Assert (-not $pCustom.IsCleanAutoMigratable -and $pCustom.Status -eq 'AGENTS_REVIEW_REQUIRED') ($pCustom|ConvertTo-Json -Depth 4)
+}
 Write-Host "Migration results: $passed passed, $failed failed. Fixtures: $base"
 if(-not $failed){Remove-TestFixtures $base}
 if($failed){exit 1}

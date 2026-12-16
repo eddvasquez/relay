@@ -229,6 +229,14 @@ Test 'SessionStart startup brief guides plain-language 2-3 line summary and acti
     $b=Get-AgentOpsSessionBrief -ProjectPath $p -StateDir (State) -Source startup
     Assert ($b -match 'lenguaje llano' -and $b -match '2-3 l[ií]neas' -and $b -match 'bloqueo') "Missing plain-language UX guidance: $b"
 }
+Test 'SessionStart brief with AutoMigrateClean notices outdated AGENTS.md safely without touching other projects' {
+    $st=NewDir 'st';$proj=NewDir 'viejo2'
+    [IO.File]::WriteAllText((Join-Path $st 'update-state.json'),'{"Active":{"Sha":"abc"}}',$utf8)
+    [IO.File]::WriteAllText((Join-Path $st 'watch-config.json'),'{"AutoMigrateClean":true}',$utf8)
+    Put $proj 'AGENTS.md' "# Protocolo`n### Protocolo 1 (MODO ENTRADA)`nRegla propia del proyecto.`n"
+    $b=Get-AgentOpsSessionBrief -ProjectPath $proj -StateDir $st -Source startup
+    Assert ($b -match 'AGENTS_REVIEW_REQUIRED' -and $b -notmatch 'automáticamente') "Custom AGENTS.md must still ask for review even with AutoMigrateClean: $b"
+}
 Write-Host "Session start: $script:passed passed, $script:failed failed. Fixtures: $script:base"
 if(-not $script:failed){Remove-TestFixtures $script:base}
 if($script:failed){exit 1}

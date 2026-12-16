@@ -149,6 +149,16 @@ Test 'Test-AgentOpsAcceptance with -ReadOnly evaluates without mutating contract
     Assert ($ro.Code -eq 0 -and $ro.Status -eq 'ACCEPTED') ($ro|ConvertTo-Json -Depth 4)
     Assert ([IO.File]::ReadAllText($c.Path) -match '(?m)^Estado:\s*abierto\b') 'ReadOnly check must not mutate contract Estado'
 }
+Test 'a contract with -Perspective embeds Perspectiva and requires CP1 verification in the review sheet' {
+    $p=Project
+    $c=New-AgentOpsAcceptance -ProjectPath $p -Request 'Audita campaña Meta' -Criteria @('Evalúa CPA') -Perspective 'Media Buyer Senior de clase mundial'
+    $cText=[IO.File]::ReadAllText($c.Path)
+    Assert ($cText -match '(?m)^Perspectiva:\s*Media Buyer Senior de clase mundial') 'Contract must store Perspectiva'
+    $d=Put $p 'auditoria.md' '# Auditoría Meta'
+    $r=New-AgentOpsAcceptanceReview -ProjectPath $p -Id $c.Id -Deliverable @($d)
+    $s=[IO.File]::ReadAllText($r.Sheet)
+    Assert ($s -match '(?m)^- CP1: PENDIENTE$' -and $s.Contains('Media Buyer Senior de clase mundial')) 'Review sheet must enforce CP1 perspective check'
+}
 Write-Host "Acceptance: $script:passed passed, $script:failed failed. Fixtures: $script:base"
 if(-not $script:failed){Remove-TestFixtures $script:base}
 if($script:failed){exit 1}
