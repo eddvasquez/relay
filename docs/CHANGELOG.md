@@ -13,6 +13,9 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - Modo equipo y actualización silenciosa segura: `AutoUpdate` en segundo plano, re-sincronización explícita en conversaciones largas (`-Action HotReload`) y auto-migración limpia estrictamente dentro de la propia sesión de cada proyecto (`AutoMigrateClean`, manteniendo firme R-006), más `-TeamMode` en `install.ps1`.
 - Blindaje anti-filtraciones antes de desplegar o subir a GitHub/PRs: detección de IDs publicitarios/analítica y términos privados (`privacy-terms.json`) en `PreCommitCheck`, bloqueo automático en `git push`, `gh pr create` y despliegues sin `check-deploy.ps1` limpio, y validación de perspectiva profesional (`-Perspective`) en `acceptance.ps1`.
 
+### Fixed
+- Corregida la escritura de archivo temporal en la prueba de auto-migración limpia (`project-migration.tests.ps1`).
+
 ## [4.1.0] - 2026-12-14
 
 ### Fixed

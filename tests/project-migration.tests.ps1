@@ -348,7 +348,7 @@ Test 'clean project migration sets IsCleanAutoMigratable=$true; custom AGENTS.md
     $f=Fixture
     $pClean=Invoke-ProjectMigration @f -Mode Plan
     Assert ($pClean.PSObject.Properties['IsCleanAutoMigratable'] -and $pClean.IsCleanAutoMigratable) ($pClean|ConvertTo-Json -Depth 4)
-    Put $f.ProjectPath 'AGENTS.md' "# Custom`nRegla propia del cliente.`n"
+    [IO.File]::WriteAllText((Join-Path $f.ProjectPath 'AGENTS.md'),"# Custom`nRegla propia del cliente.`n",(New-Object Text.UTF8Encoding($false)))
     $pCustom=Invoke-ProjectMigration @f -Mode Plan
     Assert (-not $pCustom.IsCleanAutoMigratable -and $pCustom.Status -eq 'AGENTS_REVIEW_REQUIRED') ($pCustom|ConvertTo-Json -Depth 4)
 }
