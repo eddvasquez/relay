@@ -35,7 +35,7 @@ function Fixture {
     & git -C $remote branch stable
     [IO.Directory]::CreateDirectory($install)|Out-Null
     Copy-Item -LiteralPath (Join-Path $remote 'scripts') -Destination $install -Recurse
-    $p=@{InstallRoot=$install;RepoUrl=$remote;StateDir=(Join-Path $root 'state');RuntimeDir=(Join-Path $root 'runtime');HubDir=(Join-Path $root 'hub');Targets=@((Join-Path $root 'target'));WatcherEnabled=$false}
+    $p=@{InstallRoot=$install;RepoUrl=$remote;StateDir=(Join-Path $root 'state');RuntimeDir=(Join-Path $root 'runtime');HubDir=(Join-Path $root 'hub');Targets=@((Join-Path $root 'target'));WatcherEnabled=$false;AutoUpdate=$false}
     $runner=$null
     if($BundleTransport){
         $bundle=Join-Path $root 'stable.bundle'
@@ -54,11 +54,7 @@ function Fixture {
     # BUSY (code 3) is the documented retryable contract, e.g. while the real watcher synchronizes; agents retry it the same way.
     for($attempt=1;$attempt -le 3;$attempt++){$r=Initialize-AgentOpsUpdate @p -Verifier $script:proof -TaskController $script:tasks -GitRunner $runner;if($r.Code -ne 3){break};Start-Sleep -Seconds 2}
     Assert ($r.Code -eq 0) ($r|ConvertTo-Json -Depth 8)
-    $stPath=Join-Path $p.StateDir 'update-state.json'
-    $stObj=[IO.File]::ReadAllText($stPath)|ConvertFrom-Json
-    $stObj.Config|Add-Member -NotePropertyName 'AutoUpdate' -NotePropertyValue $false -Force
-    [IO.File]::WriteAllText($stPath,($stObj|ConvertTo-Json -Depth 40),(New-Object Text.UTF8Encoding($false)))
-    return @{Parameters=$p;Remote=$remote;ConfigPath=(Join-Path $p.StateDir 'watch-config.json');OldSha=(git -C $remote rev-parse HEAD);StatePath=$stPath;Runner=$runner}
+    return @{Parameters=$p;Remote=$remote;ConfigPath=(Join-Path $p.StateDir 'watch-config.json');OldSha=(git -C $remote rev-parse HEAD);StatePath=(Join-Path $p.StateDir 'update-state.json');Runner=$runner}
 }
 function Publish($f,$text='core v2'){
     Put $f.Remote 'skills/dev-tdd/SKILL.md' $text

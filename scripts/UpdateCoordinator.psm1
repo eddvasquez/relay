@@ -274,11 +274,11 @@ function Initialize-AgentOpsUpdate {
     param([Parameter(Mandatory=$true)][string]$InstallRoot,[Parameter(Mandatory=$true)][string]$RepoUrl,
           [Parameter(Mandatory=$true)][string]$StateDir,[string]$RuntimeDir='',
           [Parameter(Mandatory=$true)][string]$HubDir,[Parameter(Mandatory=$true)][string[]]$Targets,
-          [bool]$WatcherEnabled=$true,[switch]$LocalDevelopment,[scriptblock]$Verifier,[scriptblock]$GitRunner,[scriptblock]$TaskController)
+          [bool]$WatcherEnabled=$true,[bool]$AutoUpdate=$true,[switch]$LocalDevelopment,[scriptblock]$Verifier,[scriptblock]$GitRunner,[scriptblock]$TaskController)
     $s=$null;$mutex=Up-Mutex 'Update';$owned=$false
     try{
         if(-not $RuntimeDir){$RuntimeDir=$StateDir+'-runtime'}
-        $config=@{InstallRoot=$InstallRoot;RuntimeDir=$RuntimeDir;StateDir=$StateDir;HubDir=$HubDir;Targets=$Targets;WatcherEnabled=$WatcherEnabled}
+        $config=@{InstallRoot=$InstallRoot;RuntimeDir=$RuntimeDir;StateDir=$StateDir;HubDir=$HubDir;Targets=$Targets;WatcherEnabled=$WatcherEnabled;AutoUpdate=$AutoUpdate}
         Up-Paths $config;$repo=Up-Repo $RepoUrl
         $statePath=Up-Child $config.StateDir 'update-state.json'
         if(-not $PSCmdlet.ShouldProcess($config.StateDir,'Initialize verified update coordinator')){return [pscustomobject](Up-Result $null 'WHAT_IF')}
@@ -299,7 +299,7 @@ function Initialize-AgentOpsUpdate {
                 else{throw 'Installation identity changed; existing state preserved.'}
             }
             if(($s.Mode -eq 'LOCAL_DEV') -ne [bool]$LocalDevelopment){throw 'Do not silently mix development and verified installations. Use a separate state/bootstrap directory.'}
-            $s.Config.WatcherEnabled=$WatcherEnabled;Up-Save $s
+            $s.Config.WatcherEnabled=$WatcherEnabled;$s.Config.AutoUpdate=$AutoUpdate;Up-Save $s
             return (Invoke-AgentOpsUpdate -ConfigPath (Join-Path $config.StateDir 'watch-config.json') -Action Check -Verifier $Verifier -GitRunner $GitRunner -TaskController $TaskController)
         }
         $s=@{SchemaVersion=1;Mode=if($LocalDevelopment){'LOCAL_DEV'}else{'MANAGED'};Identity=@{RepoUrl=$repo;Channel='stable'};Config=$config;Active=$null;LastGood=$null;Candidate=@{};Deferred=@{};LastAttemptUtc=$null;LastSuccessfulCheckUtc=$null;LastError=$null;Samples=@{PrepareSeconds=@();ActivateSeconds=@()}}
@@ -399,7 +399,7 @@ function Invoke-AgentOpsUpdate {
             if(-not $s.Candidate.Count -or $s.Candidate.Sha -ne $sha){$s.Candidate=@{Sha=$sha;Status='DETECTED';Path=$null;VerifiedCI=$true;Summary=@($evidence.Summary);SessionId='';Approved=$false;Worker=@{}}}
             $s.LastSuccessfulCheckUtc=[datetime]::UtcNow.ToString('o');$s.LastError=$null;Up-Save $s
             $status=if($s.Candidate.Status -eq 'READY' -and $s.Candidate.Approved){'READY_NEXT_SESSION'}elseif($s.Deferred.Count -and $s.Deferred.Sha -eq $sha -and $s.Deferred.SessionId -eq $SessionId){'DEFERRED'}else{'UPDATE_AVAILABLE'}
-            if($status -eq 'UPDATE_AVAILABLE' -and $autoUpdate -and -not $Worker){
+            if($BeginSession -and $status -eq 'UPDATE_AVAILABLE' -and $autoUpdate -and -not $Worker){
                 $s.Candidate.SessionId=$SessionId;$s.Candidate.Approved=$true;Up-Save $s
                 $workerId=Up-LaunchWorker $s $ConfigPath
                 $r=Up-Result $s 'PREPARING';$r.WorkerId=$workerId;$r.NeedsUserChoice=$false;$r.SessionId=$SessionId;return [pscustomobject]$r
