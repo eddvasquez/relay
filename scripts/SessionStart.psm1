@@ -368,7 +368,7 @@ function Invoke-AgentOpsConversationRefresh {
                 $res.CheckTriggered=$true
             }
         }
-        if($ProjectPath -and [IO.Directory]::Exists($ProjectPath)){
+        if([IO.File]::Exists($usPath) -and $ProjectPath -and [IO.Directory]::Exists($ProjectPath)){
             $pRoot=Ss-Root $ProjectPath
             $agentsPath=Join-Path $pRoot 'AGENTS.md'
             if(-not [IO.File]::Exists((Join-Path $pRoot 'release-contract.json')) -and [IO.File]::Exists($agentsPath) -and (Ss-OutdatedAgents $pRoot)){
