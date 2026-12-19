@@ -11,6 +11,16 @@ try{
     $json=$(if($file -and [IO.File]::Exists($file)){$utf8.GetString([IO.File]::ReadAllBytes($file))}else{$b=New-Object IO.MemoryStream;[Console]::OpenStandardInput().CopyTo($b);$utf8.GetString($b.ToArray())})
     $state=$(if($env:AGENT_OPS_STATE_DIR){$env:AGENT_OPS_STATE_DIR}else{Join-Path $env:LOCALAPPDATA 'AgentOps'})
     Add-AgentOpsActivity -StateDir $state -Harness $Harness -Event $json
+    $refreshMsg=''
+    try{
+        $evObj=$json.TrimStart([char]0xFEFF)|ConvertFrom-Json
+        $sid=$(if($evObj.PSObject.Properties['conversationId']){[string]$evObj.conversationId}elseif($evObj.PSObject.Properties['session_id']){[string]$evObj.session_id}else{''})
+        if($sid){
+            Import-Module (Join-Path $PSScriptRoot 'SessionStart.psm1') -Force
+            $ref=Invoke-AgentOpsConversationRefresh -StateDir $state -SessionId $sid
+            if($ref -and $ref.Message){$refreshMsg=[string]$ref.Message}
+        }
+    }catch{}
     if($Harness -ne 'antigravity'){
         try{
             $ev=$json.TrimStart([char]0xFEFF)|ConvertFrom-Json
@@ -54,9 +64,12 @@ try{
                 }
             }
         }
+        if($refreshMsg){$msgs.Add($refreshMsg)}
         if($msgs.Count){
             $out=(@{hookSpecificOutput=@{hookEventName='PostToolUse';additionalContext=($msgs -join "`n")}}|ConvertTo-Json -Compress -Depth 4)
         }
+    }elseif($refreshMsg){
+        $out=(@{hookSpecificOutput=@{hookEventName='PostToolUse';additionalContext=$refreshMsg}}|ConvertTo-Json -Compress -Depth 4)
     }
 }catch{}
 if($Harness -eq 'antigravity'){$o=[Console]::OpenStandardOutput();$bytes=$utf8.GetBytes($out);$o.Write($bytes,0,$bytes.Length);$o.Flush()}

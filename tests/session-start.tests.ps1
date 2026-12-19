@@ -256,6 +256,73 @@ Test 'post-tool-hook alerts immediately when edited file violates Detectar/Exigi
     $et=$pr.StandardError.ReadToEndAsync();$o=$pr.StandardOutput.ReadToEnd();if(-not $pr.WaitForExit(30000)){try{$pr.Kill()}catch{};throw 'Hook timed out'};$null=$et.GetAwaiter().GetResult()
     Assert ($pr.ExitCode -eq 0 -and $o -match 'ALERTA DE REGLAS' -and $o -match 'R-001') "post-tool-hook must alert on violation: $o"
 }
+Test 'Invoke-AgentOpsConversationRefresh detects outdated session ActiveSha once and cleans stale >7d records' {
+    $st=NewDir 'st-ref'
+    [IO.File]::WriteAllText((Join-Path $st 'update-state.json'),'{"Active":{"Sha":"newsha123456"}}',$utf8)
+    [IO.File]::WriteAllText((Join-Path $st 'watch-config.json'),'{"AutoUpdate":false}',$utf8)
+    $sDir=Join-Path $st 'sessions';[IO.Directory]::CreateDirectory($sDir)|Out-Null
+    $oldFile=Join-Path $sDir 'stale-session.json'
+    [IO.File]::WriteAllText($oldFile,'{"ActiveSha":"old"}',$utf8)
+    [IO.File]::SetLastWriteTimeUtc($oldFile,[datetime]::UtcNow.AddDays(-8))
+    $hash=([BitConverter]::ToString((New-Object Security.Cryptography.SHA256Managed).ComputeHash($utf8.GetBytes('conv-1'))).Replace('-','').ToLowerInvariant().Substring(0,16))
+    $curFile=Join-Path $sDir "$hash.json"
+    [IO.File]::WriteAllText($curFile,'{"ActiveSha":"oldsha000000","LastUpdateCheckUtc":"2099-01-01T00:00:00Z"}',$utf8)
+    $r1=Invoke-AgentOpsConversationRefresh -StateDir $st -SessionId 'conv-1'
+    Assert ($r1.Updated -and $r1.Message -match 'newsha12' -and $r1.Message -match 'AGENTS\.md') ($r1|ConvertTo-Json)
+    Assert (-not [IO.File]::Exists($oldFile)) 'Stale session file (>7d) must be deleted'
+    $r2=Invoke-AgentOpsConversationRefresh -StateDir $st -SessionId 'conv-1'
+    Assert (-not $r2.Updated -and -not $r2.Message) "Second call must not repeat HotReload: $($r2|ConvertTo-Json)"
+}
+Test 'post-tool-hook injects HotReload message when conversation ActiveSha is older than update-state ActiveSha' {
+    $p=Governed;$st=NewDir 'st-pth'
+    [IO.File]::WriteAllText((Join-Path $st 'update-state.json'),'{"Active":{"Sha":"sha99998888"}}',$utf8)
+    [IO.File]::WriteAllText((Join-Path $st 'watch-config.json'),'{"AutoUpdate":false}',$utf8)
+    $sDir=Join-Path $st 'sessions';[IO.Directory]::CreateDirectory($sDir)|Out-Null
+    $sid='conv-antigua-1'
+    $hash=([BitConverter]::ToString((New-Object Security.Cryptography.SHA256Managed).ComputeHash($utf8.GetBytes($sid))).Replace('-','').ToLowerInvariant().Substring(0,16))
+    [IO.File]::WriteAllText((Join-Path $sDir "$hash.json"),'{"ActiveSha":"sha11112222","LastUpdateCheckUtc":"2099-01-01T00:00:00Z"}',$utf8)
+    $ev=@{workspacePaths=@($p);conversationId=$sid;toolCall=@{name='read_file';args=@{}}}|ConvertTo-Json -Depth 5 -Compress
+    $psi=New-Object Diagnostics.ProcessStartInfo;$psi.FileName=(Get-Process -Id $PID).Path
+    $psi.Arguments='-NoProfile -ExecutionPolicy Bypass -File "'+(Join-Path $source 'scripts/post-tool-hook.ps1')+'" -Harness antigravity'
+    $psi.UseShellExecute=$false;$psi.CreateNoWindow=$true;$psi.RedirectStandardInput=$true;$psi.RedirectStandardOutput=$true;$psi.RedirectStandardError=$true;$psi.StandardOutputEncoding=$utf8
+    $psi.EnvironmentVariables['AGENT_OPS_STATE_DIR']=$st
+    $pr=[Diagnostics.Process]::Start($psi);$bytes=$utf8.GetBytes($ev);$pr.StandardInput.BaseStream.Write($bytes,0,$bytes.Length);$pr.StandardInput.Close()
+    $et=$pr.StandardError.ReadToEndAsync();$o=$pr.StandardOutput.ReadToEnd();if(-not $pr.WaitForExit(30000)){try{$pr.Kill()}catch{};throw 'Hook timed out'};$null=$et.GetAwaiter().GetResult()
+    Assert ($pr.ExitCode -eq 0 -and $o -match 'sha99998' -and $o -match 'AGENTS\.md') "post-tool-hook must inject HotReload: $o"
+}
+Test 'user-prompt-hook emits UserPromptSubmit additionalContext for outdated Claude conversation' {
+    $p=Governed;$st=NewDir 'st-up'
+    [IO.File]::WriteAllText((Join-Path $st 'update-state.json'),'{"Active":{"Sha":"sha77776666"}}',$utf8)
+    [IO.File]::WriteAllText((Join-Path $st 'watch-config.json'),'{"AutoUpdate":false}',$utf8)
+    $sDir=Join-Path $st 'sessions';[IO.Directory]::CreateDirectory($sDir)|Out-Null
+    $sid='claude-old-1'
+    $hash=([BitConverter]::ToString((New-Object Security.Cryptography.SHA256Managed).ComputeHash($utf8.GetBytes($sid))).Replace('-','').ToLowerInvariant().Substring(0,16))
+    [IO.File]::WriteAllText((Join-Path $sDir "$hash.json"),'{"ActiveSha":"sha00001111","LastUpdateCheckUtc":"2099-01-01T00:00:00Z"}',$utf8)
+    $ev=@{cwd=$p;session_id=$sid;prompt='consulta sin herramientas'}|ConvertTo-Json -Depth 4 -Compress
+    $psi=New-Object Diagnostics.ProcessStartInfo;$psi.FileName=(Get-Process -Id $PID).Path
+    $psi.Arguments='-NoProfile -ExecutionPolicy Bypass -File "'+(Join-Path $source 'scripts/user-prompt-hook.ps1')+'" -Harness claude'
+    $psi.UseShellExecute=$false;$psi.CreateNoWindow=$true;$psi.RedirectStandardInput=$true;$psi.RedirectStandardOutput=$true;$psi.RedirectStandardError=$true;$psi.StandardOutputEncoding=$utf8
+    $psi.EnvironmentVariables['AGENT_OPS_STATE_DIR']=$st
+    $pr=[Diagnostics.Process]::Start($psi);$bytes=$utf8.GetBytes($ev);$pr.StandardInput.BaseStream.Write($bytes,0,$bytes.Length);$pr.StandardInput.Close()
+    $et=$pr.StandardError.ReadToEndAsync();$o=$pr.StandardOutput.ReadToEnd();if(-not $pr.WaitForExit(30000)){try{$pr.Kill()}catch{};throw 'Hook timed out'};$null=$et.GetAwaiter().GetResult()
+    Assert ($pr.ExitCode -eq 0 -and $o -match 'UserPromptSubmit' -and $o -match 'sha77776') "user-prompt-hook must emit UserPromptSubmit context: $o"
+}
+Test 'session-start-hook records initial session ActiveSha for new conversations' {
+    $p=Governed;$st=NewDir 'st-new'
+    [IO.File]::WriteAllText((Join-Path $st 'update-state.json'),'{"Active":{"Sha":"shanew112233"}}',$utf8)
+    [IO.File]::WriteAllText((Join-Path $st 'watch-config.json'),'{"AutoUpdate":false}',$utf8)
+    $sid='new-conv-1'
+    $ev=@{workspacePaths=@($p);conversationId=$sid}|ConvertTo-Json -Depth 4 -Compress
+    $psi=New-Object Diagnostics.ProcessStartInfo;$psi.FileName=(Get-Process -Id $PID).Path
+    $psi.Arguments='-NoProfile -ExecutionPolicy Bypass -File "'+(Join-Path $source 'scripts/session-start-hook.ps1')+'" -Harness antigravity'
+    $psi.UseShellExecute=$false;$psi.CreateNoWindow=$true;$psi.RedirectStandardInput=$true;$psi.RedirectStandardOutput=$true;$psi.RedirectStandardError=$true;$psi.StandardOutputEncoding=$utf8
+    $psi.EnvironmentVariables['AGENT_OPS_STATE_DIR']=$st
+    $pr=[Diagnostics.Process]::Start($psi);$bytes=$utf8.GetBytes($ev);$pr.StandardInput.BaseStream.Write($bytes,0,$bytes.Length);$pr.StandardInput.Close()
+    $et=$pr.StandardError.ReadToEndAsync();$o=$pr.StandardOutput.ReadToEnd();if(-not $pr.WaitForExit(30000)){try{$pr.Kill()}catch{};throw 'Hook timed out'};$null=$et.GetAwaiter().GetResult()
+    $hash=([BitConverter]::ToString((New-Object Security.Cryptography.SHA256Managed).ComputeHash($utf8.GetBytes($sid))).Replace('-','').ToLowerInvariant().Substring(0,16))
+    $sFile=Join-Path $st "sessions/$hash.json"
+    Assert ($pr.ExitCode -eq 0 -and [IO.File]::Exists($sFile) -and ([IO.File]::ReadAllText($sFile) -match 'shanew112233')) "session-start-hook must record initial session ActiveSha: $o"
+}
 Write-Host "Session start: $script:passed passed, $script:failed failed. Fixtures: $script:base"
 if(-not $script:failed){Remove-TestFixtures $script:base}
 if($script:failed){exit 1}

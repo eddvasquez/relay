@@ -236,6 +236,16 @@ Test 'consumer project with .context/reglas_proyecto.md blocks TurnGate (RULES_V
     $gOk=Test-AgentOpsTurnGate -ProjectPath $p -StateDir (State) -SessionId 'rc2'
     Assert ($gOk.Decision -eq 'ALLOW') ($gOk|ConvertTo-Json -Depth 4)
 }
+Test 'TurnGate triggers throttled conversation refresh check on governed project' {
+    $p=Join-Path $script:base ('tg-ref-'+[guid]::NewGuid().ToString('N').Substring(0,6));[IO.Directory]::CreateDirectory($p)|Out-Null;& git init -q -b main $p
+    Put $p 'AGENTS.md' "<!-- agent-ops:begin -->`n# A`n<!-- agent-ops:end -->"
+    $s=State
+    [IO.File]::WriteAllText((Join-Path $s 'update-state.json'),'{"Active":{"Sha":"sha12345678"}}',$utf8)
+    [IO.File]::WriteAllText((Join-Path $s 'watch-config.json'),'{"AutoUpdate":false}',$utf8)
+    $g=Test-AgentOpsTurnGate -ProjectPath $p -StateDir $s -SessionId 'tg-ref-1'
+    $sDir=Join-Path $s 'sessions'
+    Assert ($g.Decision -eq 'ALLOW' -and [IO.Directory]::Exists($sDir) -and @(Get-ChildItem -LiteralPath $sDir -Filter '*.json').Count -ge 1) "TurnGate must record/refresh session state: $($g|ConvertTo-Json)"
+}
 Write-Host "Turn gate: $script:passed passed, $script:failed failed. Fixtures: $script:base"
 if(-not $script:failed){Remove-TestFixtures $script:base}
 if($script:failed){exit 1}

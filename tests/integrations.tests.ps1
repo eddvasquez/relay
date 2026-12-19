@@ -240,6 +240,15 @@ Test 'DeferProjectInit persists per-project opt-out and plugin-bootstrap-hook gu
     $et=$pr.StandardError.ReadToEndAsync();$out=$pr.StandardOutput.ReadToEnd();if(-not $pr.WaitForExit(30000)){try{$pr.Kill()}catch{};throw 'Hook timed out'};$null=$et.GetAwaiter().GetResult()
     Assert ($pr.ExitCode -eq 0 -and $out -match 'additionalContext' -and $out -match 'install\.ps1') "Bootstrap hook output: $out"
 }
+Test 'Install-AgentOpsSessionStart installs UserPromptSubmit hook for Claude Code' {
+    Import-Module (Join-Path $source 'scripts/SessionStart.psm1') -Force
+    $m=Machine -harnesses @('claude')
+    $cPath=Join-Path $m.Home '.claude/settings.json'
+    $r=Install-AgentOpsSessionStart -StateDir $m.State -ClaudeSettingsPath $cPath -CodexHooksPath (Join-Path $m.Home '.codex/hooks.json') -AntigravityHooksPath (Join-Path $m.Home '.gemini/config/hooks.json')
+    Assert ($r.Code -eq 0) ($r|ConvertTo-Json)
+    $cfg=[IO.File]::ReadAllText($cPath)|ConvertFrom-Json
+    Assert ($cfg.hooks.PSObject.Properties['UserPromptSubmit'] -and ($cfg.hooks.UserPromptSubmit|ConvertTo-Json -Depth 6 -Compress) -match 'user-prompt') "Missing UserPromptSubmit in Claude settings: $($cfg.hooks|ConvertTo-Json -Depth 6)"
+}
 Write-Host "Integrations: $script:passed passed, $script:failed failed. Fixtures: $script:base"
 if(-not $script:failed){Remove-TestFixtures $script:base}
 if($script:failed){exit 1}

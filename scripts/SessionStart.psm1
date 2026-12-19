@@ -271,7 +271,9 @@ function Install-AgentOpsSessionStart {
         & $edit $ClaudeSettingsPath {param($c)
             $off=$Uninstall -or (& $isClaudePluginOn $c)
             $c=& $swap $c $(if($off){$null}else{$claude})
-            & $swap $c $(if($off){$null}else{$compact}) 'PreCompact' 'agent-ops-hook\.ps1.{0,40}pre-compact'}
+            $c=& $swap $c $(if($off){$null}else{$compact}) 'PreCompact' 'agent-ops-hook\.ps1.{0,40}pre-compact'
+            $userPrompt=[ordered]@{hooks=@([ordered]@{type='command';command='powershell.exe';args=@('-NoProfile','-ExecutionPolicy','Bypass','-File',$launcher,'-Hook','user-prompt','-Harness','claude');timeout=10})}
+            & $swap $c $(if($off){$null}else{$userPrompt}) 'UserPromptSubmit' 'agent-ops-hook\.ps1.{0,40}user-prompt'}
         # After each action (activity log): in the background where the harness allows it (Claude Code, Codex).
         $postClaude=[ordered]@{matcher='Edit|Write|MultiEdit|NotebookEdit|Bash|PowerShell|Skill';hooks=@([ordered]@{type='command';command='powershell.exe';args=@('-NoProfile','-ExecutionPolicy','Bypass','-File',$launcher,'-Hook','post-tool','-Harness','claude');async=$true;timeout=20})}
         $postCodex=[ordered]@{matcher='apply_patch|Bash';hooks=@([ordered]@{type='command';command="pwsh -NoProfile -File `"$($launcher -replace '\\','/')`" -Hook post-tool -Harness codex";commandWindows=("powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$launcher`" -Hook post-tool -Harness codex");async=$true;timeout=20})}
@@ -294,4 +296,77 @@ function Install-AgentOpsSessionStart {
     }catch{$res.Code=1;$res.Status='FAILED';$res.Issues=@($_.Exception.Message)}
     return [pscustomobject]$res
 }
-Export-ModuleMember -Function Get-AgentOpsSessionBrief,Get-AgentOpsCompactInstructions,ConvertTo-AgentOpsSessionStartOutput,Install-AgentOpsSessionStart
+function Invoke-AgentOpsConversationRefresh {
+    [CmdletBinding()]
+    param([string]$StateDir=(Join-Path $env:LOCALAPPDATA 'AgentOps'),
+          [string]$SessionId='',[switch]$IsSessionStart,[int]$ThrottleMinutes=15,[scriptblock]$BackgroundChecker)
+    $res=[ordered]@{Updated=$false;CheckTriggered=$false;ActiveSha='';PreviousSha='';Message=''}
+    try{
+        $utf8=New-Object Text.UTF8Encoding($false)
+        $sDir=Join-Path $StateDir 'sessions'
+        [IO.Directory]::CreateDirectory($sDir)|Out-Null
+        $cutoff=[datetime]::UtcNow.AddDays(-7)
+        foreach($old in @(Get-ChildItem -LiteralPath $sDir -Filter '*.json' -ErrorAction SilentlyContinue)){
+            if($old.LastWriteTimeUtc -lt $cutoff){try{[IO.File]::Delete($old.FullName)}catch{}}
+        }
+        $usPath=Join-Path $StateDir 'update-state.json'
+        $activeSha=''
+        if([IO.File]::Exists($usPath)){
+            try{$us=[IO.File]::ReadAllText($usPath)|ConvertFrom-Json;if($us.Active -and $us.Active.Sha){$activeSha=[string]$us.Active.Sha}}catch{}
+        }
+        $res.ActiveSha=$activeSha
+        $wcPath=Join-Path $StateDir 'watch-config.json'
+        $autoUpdate=$true;$installRoot=''
+        if([IO.File]::Exists($wcPath)){
+            try{
+                $wc=[IO.File]::ReadAllText($wcPath)|ConvertFrom-Json
+                if($wc.PSObject.Properties['AutoUpdate']){$autoUpdate=[bool]$wc.AutoUpdate}
+                if($wc.PSObject.Properties['InstallRoot']){$installRoot=[string]$wc.InstallRoot}
+            }catch{}
+        }
+        $key=$(if($SessionId){
+            $sha=[Security.Cryptography.SHA256]::Create()
+            try{([BitConverter]::ToString($sha.ComputeHash($utf8.GetBytes($SessionId))).Replace('-','').ToLowerInvariant().Substring(0,16))}finally{$sha.Dispose()}
+        }else{'_default'})
+        $sFile=Join-Path $sDir "$key.json"
+        $prevSha='';$lastCheck=''
+        if([IO.File]::Exists($sFile)){
+            try{
+                $sd=[IO.File]::ReadAllText($sFile)|ConvertFrom-Json
+                if($sd.PSObject.Properties['ActiveSha']){$prevSha=[string]$sd.ActiveSha}
+                if($sd.PSObject.Properties['LastUpdateCheckUtc']){$lastCheck=[string]$sd.LastUpdateCheckUtc}
+            }catch{}
+        }
+        $res.PreviousSha=$prevSha
+        if(-not $IsSessionStart -and $SessionId -and $prevSha -and $activeSha -and $prevSha -ne $activeSha){
+            $res.Updated=$true
+            $short=$(if($activeSha.Length -gt 8){$activeSha.Substring(0,8)}else{$activeSha})
+            $res.Message="Relay se actualizo en segundo plano en este equipo ($short). Relee AGENTS.md, .context/reglas_proyecto.md y .context/activeContext.md antes de continuar."
+        }
+        $due=$true
+        if($lastCheck){
+            try{
+                $dt=[datetime]::Parse($lastCheck,[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]'AdjustToUniversal,AssumeUniversal')
+                if(([datetime]::UtcNow - $dt).TotalMinutes -lt $ThrottleMinutes){$due=$false}
+            }catch{}
+        }
+        if($autoUpdate -and $due){
+            $lastCheck=[datetime]::UtcNow.ToString('o')
+            if($BackgroundChecker){& $BackgroundChecker $StateDir $SessionId;$res.CheckTriggered=$true}
+            elseif($installRoot -and [IO.File]::Exists((Join-Path $installRoot 'scripts/start-session.ps1')) -and [IO.File]::Exists($wcPath)){
+                $startScript=Join-Path $installRoot 'scripts/start-session.ps1'
+                $exe=(Get-Process -Id $PID).Path
+                $psi=New-Object Diagnostics.ProcessStartInfo
+                $psi.FileName=$exe
+                $psi.Arguments="-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$startScript`" -ConfigPath `"$wcPath`" -Action Check -Background"
+                $psi.UseShellExecute=$false;$psi.CreateNoWindow=$true
+                $p=[Diagnostics.Process]::Start($psi);if($p){$p.Dispose()}
+                $res.CheckTriggered=$true
+            }
+        }
+        $saveSha=$(if($activeSha){$activeSha}else{$prevSha})
+        [IO.File]::WriteAllText($sFile,(@{ActiveSha=$saveSha;LastUpdateCheckUtc=$lastCheck}|ConvertTo-Json -Compress),$utf8)
+    }catch{}
+    return [pscustomobject]$res
+}
+Export-ModuleMember -Function Get-AgentOpsSessionBrief,Get-AgentOpsCompactInstructions,ConvertTo-AgentOpsSessionStartOutput,Install-AgentOpsSessionStart,Invoke-AgentOpsConversationRefresh

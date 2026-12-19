@@ -327,6 +327,12 @@ function Test-AgentOpsTurnGate {
     param([Parameter(Mandatory)][string]$ProjectPath,[string]$StateDir=(Join-Path $env:LOCALAPPDATA 'AgentOps'),[string]$SessionId='')
     $res=[ordered]@{Decision='ALLOW';Status='CLEAN';Reason='';Files=@()}
     $rootPath=$ProjectPath;try{$rootPath=(Resolve-Path -LiteralPath $ProjectPath).Path}catch{}
+    if([IO.File]::Exists((Join-Path $rootPath 'AGENTS.md'))){
+        try{
+            if(-not (Get-Command Invoke-AgentOpsConversationRefresh -ErrorAction SilentlyContinue)){Import-Module (Join-Path $PSScriptRoot 'SessionStart.psm1') -Force}
+            Invoke-AgentOpsConversationRefresh -StateDir $StateDir -SessionId $SessionId|Out-Null
+        }catch{}
+    }
     $counter=Tg-Counter $StateDir $SessionId
     $tempProcs=@(Tg-ActiveTempProcesses $rootPath)
     if($tempProcs.Count -gt 0){
