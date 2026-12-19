@@ -11,8 +11,9 @@ try{
     $state=$(if($env:AGENT_OPS_STATE_DIR){$env:AGENT_OPS_STATE_DIR}else{Join-Path $env:LOCALAPPDATA 'AgentOps'})
     $ev=$json.TrimStart([char]0xFEFF)|ConvertFrom-Json
     $sid=$(if($ev.PSObject.Properties['session_id']){[string]$ev.session_id}elseif($ev.PSObject.Properties['conversationId']){[string]$ev.conversationId}else{''})
+    $pDir=$(if($ev.PSObject.Properties['cwd']){[string]$ev.cwd}elseif($ev.PSObject.Properties['workspacePaths']){[string](@($ev.workspacePaths)|Select-Object -First 1)}else{''})
     Import-Module (Join-Path $PSScriptRoot 'SessionStart.psm1') -Force
-    $ref=Invoke-AgentOpsConversationRefresh -StateDir $state -SessionId $sid
+    $ref=Invoke-AgentOpsConversationRefresh -StateDir $state -SessionId $sid -ProjectPath $pDir
     if($ref -and $ref.Message){
         $out=(@{hookSpecificOutput=@{hookEventName='UserPromptSubmit';additionalContext=$ref.Message}}|ConvertTo-Json -Compress -Depth 4)
     }

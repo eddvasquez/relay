@@ -12,7 +12,7 @@ try{
     $state=$(if($env:AGENT_OPS_STATE_DIR){$env:AGENT_OPS_STATE_DIR}else{Join-Path $env:LOCALAPPDATA 'AgentOps'})
     if($Harness -eq 'antigravity'){$dir=[string](@($event.workspacePaths)[0]);$source='startup';$sid=$(if($event.PSObject.Properties['conversationId']){[string]$event.conversationId}else{''})}
     else{$dir=[string]$event.cwd;$source=$(if($event.PSObject.Properties['source'] -and @('startup','resume','clear','compact','fork') -contains [string]$event.source){[string]$event.source}else{'startup'});$sid=$(if($event.PSObject.Properties['session_id']){[string]$event.session_id}else{''})}
-    try{Invoke-AgentOpsConversationRefresh -StateDir $state -SessionId $sid -IsSessionStart|Out-Null}catch{}
+    try{Invoke-AgentOpsConversationRefresh -StateDir $state -SessionId $sid -ProjectPath $dir -IsSessionStart|Out-Null}catch{}
     if($dir -and [IO.Directory]::Exists($dir)){$brief=Get-AgentOpsSessionBrief -ProjectPath $dir -StateDir $state -Source $source -Harness $Harness}
     # The skills watcher must not stay off unnoticed: repair it at every session start (silent unless something happened).
     try{Import-Module (Join-Path $PSScriptRoot 'WatcherGuard.psm1') -Force;$w=Repair-AgentOpsWatcher;if($w.Message -and $brief){$brief+="`n- $($w.Message)"}}catch{}

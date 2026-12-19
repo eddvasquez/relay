@@ -15,9 +15,10 @@ try{
     try{
         $evObj=$json.TrimStart([char]0xFEFF)|ConvertFrom-Json
         $sid=$(if($evObj.PSObject.Properties['conversationId']){[string]$evObj.conversationId}elseif($evObj.PSObject.Properties['session_id']){[string]$evObj.session_id}else{''})
-        if($sid){
+        $pDir=$(if($evObj.PSObject.Properties['workspacePaths']){[string](@($evObj.workspacePaths)|Select-Object -First 1)}elseif($evObj.PSObject.Properties['cwd']){[string]$evObj.cwd}else{''})
+        if($sid -or $pDir){
             Import-Module (Join-Path $PSScriptRoot 'SessionStart.psm1') -Force
-            $ref=Invoke-AgentOpsConversationRefresh -StateDir $state -SessionId $sid
+            $ref=Invoke-AgentOpsConversationRefresh -StateDir $state -SessionId $sid -ProjectPath $pDir
             if($ref -and $ref.Message){$refreshMsg=[string]$ref.Message}
         }
     }catch{}

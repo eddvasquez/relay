@@ -10,6 +10,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - `AutoUpdate` y `AutoMigrateClean` pasan a estar activos por defecto para todas las instalaciones (nuevas y existentes, salvo desactivación explícita con `false` o `-NoAutoUpdate` / `-NoAutoMigrateClean`), manteniendo firme R-006 (cada proyecto se migra solo dentro de su propia sesión).
 
 ### Added
+- Puesta al día en segundo plano para proyectos con versiones anteriores de Relay (`-ProjectPath` y `-Force` en `Invoke-AgentOpsConversationRefresh`, `scripts/refresh-project.ps1`, hooks y `TurnGate`): lanza migración limpia automática sin sobrescribir cambios propios (`AGENTS_REVIEW_REQUIRED`, manteniendo firme R-006).
 - Refresco y actualización en segundo plano para conversaciones nuevas y antiguas (`Invoke-AgentOpsConversationRefresh`, `session-start-hook.ps1`, `post-tool-hook.ps1`, `TurnGate.psm1` y `UserPromptSubmit` en `user-prompt-hook.ps1` para Claude Code), con throttling de 15 min y aviso único de recarga (*HotReload*) cuando Relay se actualiza en el equipo.
 - Cumplimiento automático de reglas en todos los proyectos: inyección de reglas activas en `SessionStart`, alerta inmediata al editar en `post-tool-hook.ps1` (con recordatorio de reglas manuales) y bloqueo automático en `TurnGate` y `PreCommitCheck` ante violaciones de `.context/reglas_proyecto.md`.
 - La revisión de higiene avisa cuando el estado activo, las reglas o el punto de control pueden faltar en otra copia del proyecto.

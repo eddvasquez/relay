@@ -323,6 +323,42 @@ Test 'session-start-hook records initial session ActiveSha for new conversations
     $sFile=Join-Path $st "sessions/$hash.json"
     Assert ($pr.ExitCode -eq 0 -and [IO.File]::Exists($sFile) -and ([IO.File]::ReadAllText($sFile) -match 'shanew112233')) "session-start-hook must record initial session ActiveSha: $o"
 }
+Test 'Invoke-AgentOpsConversationRefresh Force bypasses 15 min throttle' {
+    $st=NewDir 'st-force'
+    [IO.File]::WriteAllText((Join-Path $st 'update-state.json'),'{"Active":{"Sha":"shaf11112222"}}',$utf8)
+    [IO.File]::WriteAllText((Join-Path $st 'watch-config.json'),'{"AutoUpdate":true}',$utf8)
+    $hits=0;$chk={param($sd,$si) $script:hits++}
+    $script:hits=0
+    $r1=Invoke-AgentOpsConversationRefresh -StateDir $st -SessionId 'f1' -BackgroundChecker $chk
+    $r2=Invoke-AgentOpsConversationRefresh -StateDir $st -SessionId 'f1' -BackgroundChecker $chk
+    $r3=Invoke-AgentOpsConversationRefresh -StateDir $st -SessionId 'f1' -Force -BackgroundChecker $chk
+    Assert ($r1.CheckTriggered -and -not $r2.CheckTriggered -and $r3.CheckTriggered -and $script:hits -eq 2) "Force must bypass throttle: r1=$($r1.CheckTriggered) r2=$($r2.CheckTriggered) r3=$($r3.CheckTriggered) hits=$script:hits"
+}
+Test 'Invoke-AgentOpsConversationRefresh detects outdated project AGENTS.md and does not overwrite custom edits' {
+    $st=NewDir 'st-oldproj';$proj=NewDir 'proj-custom'
+    [IO.File]::WriteAllText((Join-Path $st 'update-state.json'),'{"Active":{"Sha":"shac11112222"}}',$utf8)
+    [IO.File]::WriteAllText((Join-Path $st 'watch-config.json'),'{"AutoUpdate":false,"AutoMigrateClean":true}',$utf8)
+    Put $proj 'AGENTS.md' "# Protocolo`n### Protocolo 1 (MODO ENTRADA)`nRegla propia del proyecto.`n"
+    $orig=[IO.File]::ReadAllText((Join-Path $proj 'AGENTS.md'),$utf8)
+    $r1=Invoke-AgentOpsConversationRefresh -StateDir $st -SessionId 'old1' -ProjectPath $proj
+    $after=[IO.File]::ReadAllText((Join-Path $proj 'AGENTS.md'),$utf8)
+    Assert ($after -eq $orig -and $r1.Message -match 'AGENTS_REVIEW_REQUIRED|AGENTS\.md') "Custom AGENTS.md must be kept and warned once: $($r1|ConvertTo-Json)"
+    $r2=Invoke-AgentOpsConversationRefresh -StateDir $st -SessionId 'old1' -ProjectPath $proj
+    Assert (-not ($r2.Message -match 'AGENTS_REVIEW_REQUIRED|desactualizado')) "Warning should not repeat on every tool call: $($r2|ConvertTo-Json)"
+}
+Test 'Invoke-AgentOpsConversationRefresh triggers background clean migration for outdated clean AGENTS.md' {
+    $st=NewDir 'st-cleanproj';$proj=NewDir 'proj-clean';$hub=NewDir 'hub-cl';$t1=NewDir 't1-cl'
+    & git init -q -b main $proj
+    [IO.File]::WriteAllText((Join-Path $st 'update-state.json'),'{"Active":{"Sha":"shacl1112222"}}',$utf8)
+    [IO.File]::WriteAllText((Join-Path $st 'watch-config.json'),(@{AutoUpdate=$false;AutoMigrateClean=$true;HubDir=$hub;Targets=@($t1);StateDir=$st}|ConvertTo-Json -Compress),$utf8)
+    $legacy=[IO.File]::ReadAllText((Join-Path $source 'templates/AGENTS.md'),$utf8)
+    $legacy=$legacy -replace 'version=\d+\.\d+\.\d+','version=3.0.0'
+    Put $proj 'AGENTS.md' $legacy
+    $migrated=$false;$mig={param($pp,$cp) $script:migrated=$true};$pln={param($pp,$cp) [pscustomobject]@{IsCleanAutoMigratable=$true}}
+    $script:migrated=$false
+    $r=Invoke-AgentOpsConversationRefresh -StateDir $st -SessionId 'cl1' -ProjectPath $proj -ProjectPlanner $pln -ProjectMigrator $mig
+    Assert ($script:migrated -and $r.MigrationTriggered -and $r.Message -match 'AGENTS\.md') "Clean outdated project must trigger background migration: $($r|ConvertTo-Json)"
+}
 Write-Host "Session start: $script:passed passed, $script:failed failed. Fixtures: $script:base"
 if(-not $script:failed){Remove-TestFixtures $script:base}
 if($script:failed){exit 1}

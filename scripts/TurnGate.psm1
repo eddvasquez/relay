@@ -330,7 +330,7 @@ function Test-AgentOpsTurnGate {
     if([IO.File]::Exists((Join-Path $rootPath 'AGENTS.md'))){
         try{
             if(-not (Get-Command Invoke-AgentOpsConversationRefresh -ErrorAction SilentlyContinue)){Import-Module (Join-Path $PSScriptRoot 'SessionStart.psm1') -Force}
-            Invoke-AgentOpsConversationRefresh -StateDir $StateDir -SessionId $SessionId|Out-Null
+            Invoke-AgentOpsConversationRefresh -StateDir $StateDir -SessionId $SessionId -ProjectPath $rootPath|Out-Null
         }catch{}
     }
     $counter=Tg-Counter $StateDir $SessionId

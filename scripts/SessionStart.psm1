@@ -299,10 +299,12 @@ function Install-AgentOpsSessionStart {
 function Invoke-AgentOpsConversationRefresh {
     [CmdletBinding()]
     param([string]$StateDir=(Join-Path $env:LOCALAPPDATA 'AgentOps'),
-          [string]$SessionId='',[switch]$IsSessionStart,[int]$ThrottleMinutes=15,[scriptblock]$BackgroundChecker)
-    $res=[ordered]@{Updated=$false;CheckTriggered=$false;ActiveSha='';PreviousSha='';Message=''}
+          [string]$SessionId='',[string]$ProjectPath='',[switch]$IsSessionStart,[switch]$Force,
+          [int]$ThrottleMinutes=15,[scriptblock]$BackgroundChecker,[scriptblock]$ProjectPlanner,[scriptblock]$ProjectMigrator)
+    $res=[ordered]@{Updated=$false;CheckTriggered=$false;MigrationTriggered=$false;ActiveSha='';PreviousSha='';Message=''}
     try{
         $utf8=New-Object Text.UTF8Encoding($false)
+        $msgs=New-Object Collections.Generic.List[string]
         $sDir=Join-Path $StateDir 'sessions'
         [IO.Directory]::CreateDirectory($sDir)|Out-Null
         $cutoff=[datetime]::UtcNow.AddDays(-7)
@@ -316,11 +318,12 @@ function Invoke-AgentOpsConversationRefresh {
         }
         $res.ActiveSha=$activeSha
         $wcPath=Join-Path $StateDir 'watch-config.json'
-        $autoUpdate=$true;$installRoot=''
+        $autoUpdate=$true;$autoMigrate=$true;$installRoot=''
         if([IO.File]::Exists($wcPath)){
             try{
                 $wc=[IO.File]::ReadAllText($wcPath)|ConvertFrom-Json
                 if($wc.PSObject.Properties['AutoUpdate']){$autoUpdate=[bool]$wc.AutoUpdate}
+                if($wc.PSObject.Properties['AutoMigrateClean']){$autoMigrate=[bool]$wc.AutoMigrateClean}
                 if($wc.PSObject.Properties['InstallRoot']){$installRoot=[string]$wc.InstallRoot}
             }catch{}
         }
@@ -329,22 +332,23 @@ function Invoke-AgentOpsConversationRefresh {
             try{([BitConverter]::ToString($sha.ComputeHash($utf8.GetBytes($SessionId))).Replace('-','').ToLowerInvariant().Substring(0,16))}finally{$sha.Dispose()}
         }else{'_default'})
         $sFile=Join-Path $sDir "$key.json"
-        $prevSha='';$lastCheck=''
+        $prevSha='';$lastCheck='';$lastAgentsKey=''
         if([IO.File]::Exists($sFile)){
             try{
                 $sd=[IO.File]::ReadAllText($sFile)|ConvertFrom-Json
                 if($sd.PSObject.Properties['ActiveSha']){$prevSha=[string]$sd.ActiveSha}
                 if($sd.PSObject.Properties['LastUpdateCheckUtc']){$lastCheck=[string]$sd.LastUpdateCheckUtc}
+                if($sd.PSObject.Properties['LastAgentsNoticeKey']){$lastAgentsKey=[string]$sd.LastAgentsNoticeKey}
             }catch{}
         }
         $res.PreviousSha=$prevSha
         if(-not $IsSessionStart -and $SessionId -and $prevSha -and $activeSha -and $prevSha -ne $activeSha){
             $res.Updated=$true
             $short=$(if($activeSha.Length -gt 8){$activeSha.Substring(0,8)}else{$activeSha})
-            $res.Message="Relay se actualizo en segundo plano en este equipo ($short). Relee AGENTS.md, .context/reglas_proyecto.md y .context/activeContext.md antes de continuar."
+            $msgs.Add("Relay se actualizo en segundo plano en este equipo ($short). Relee AGENTS.md, .context/reglas_proyecto.md y .context/activeContext.md antes de continuar.")
         }
         $due=$true
-        if($lastCheck){
+        if(-not $Force -and $lastCheck){
             try{
                 $dt=[datetime]::Parse($lastCheck,[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]'AdjustToUniversal,AssumeUniversal')
                 if(([datetime]::UtcNow - $dt).TotalMinutes -lt $ThrottleMinutes){$due=$false}
@@ -364,8 +368,42 @@ function Invoke-AgentOpsConversationRefresh {
                 $res.CheckTriggered=$true
             }
         }
+        if($ProjectPath -and [IO.Directory]::Exists($ProjectPath)){
+            $pRoot=Ss-Root $ProjectPath
+            $agentsPath=Join-Path $pRoot 'AGENTS.md'
+            if(-not [IO.File]::Exists((Join-Path $pRoot 'release-contract.json')) -and [IO.File]::Exists($agentsPath) -and (Ss-OutdatedAgents $pRoot)){
+                $ticks=(Get-Item -LiteralPath $agentsPath).LastWriteTimeUtc.Ticks
+                $agentsKey="$activeSha|$ticks"
+                if($autoMigrate -and ($Force -or $lastAgentsKey -ne $agentsKey)){
+                    $lastAgentsKey=$agentsKey
+                    try{
+                        if($ProjectPlanner){$plan=& $ProjectPlanner $pRoot $wcPath}
+                        else{Import-Module (Join-Path $PSScriptRoot 'ProjectMigration.psm1') -Force;$plan=Invoke-ProjectMigration -ProjectPath $pRoot -Mode Plan -ConfigPath $wcPath}
+                        if($plan -and $plan.IsCleanAutoMigratable){
+                            if($ProjectMigrator){& $ProjectMigrator $pRoot $wcPath;$res.MigrationTriggered=$true}
+                            else{
+                                $migScript=Join-Path $PSScriptRoot 'migrate-project.ps1'
+                                if([IO.File]::Exists($migScript)){
+                                    $exe=(Get-Process -Id $PID).Path
+                                    $psi=New-Object Diagnostics.ProcessStartInfo
+                                    $psi.FileName=$exe
+                                    $psi.Arguments="-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$migScript`" -ProjectPath `"$pRoot`" -ConfigPath `"$wcPath`" -Mode Apply"
+                                    $psi.UseShellExecute=$false;$psi.CreateNoWindow=$true
+                                    $p=[Diagnostics.Process]::Start($psi);if($p){$p.Dispose()}
+                                    $res.MigrationTriggered=$true
+                                }
+                            }
+                            if($res.MigrationTriggered){$msgs.Add('Este proyecto usaba una version anterior de Relay; se inicio su migracion limpia en segundo plano. Relee AGENTS.md antes de continuar.')}
+                        }else{
+                            $msgs.Add('AGENTS.md esta desactualizado (AGENTS_REVIEW_REQUIRED): tiene cambios propios. Explica los cambios al usuario en lenguaje llano antes de migrar.')
+                        }
+                    }catch{}
+                }
+            }
+        }
+        $res.Message=($msgs -join "`n")
         $saveSha=$(if($activeSha){$activeSha}else{$prevSha})
-        [IO.File]::WriteAllText($sFile,(@{ActiveSha=$saveSha;LastUpdateCheckUtc=$lastCheck}|ConvertTo-Json -Compress),$utf8)
+        [IO.File]::WriteAllText($sFile,(@{ActiveSha=$saveSha;LastUpdateCheckUtc=$lastCheck;LastAgentsNoticeKey=$lastAgentsKey}|ConvertTo-Json -Compress),$utf8)
     }catch{}
     return [pscustomobject]$res
 }
