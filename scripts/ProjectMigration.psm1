@@ -30,6 +30,21 @@ function Pm-Blob($state,$bytes){
     if((Pm-Hash $path) -ne $hash){throw 'Corrupt migration blob.'};return $hash
 }
 function Pm-Norm([string]$s){([regex]::Replace($s,'\s+',' ')).Trim()}
+function Pm-RenameLegacySkills([string]$s){
+    if([string]::IsNullOrEmpty($s)){return $s}
+    $s=[regex]::Replace($s,'\bops-session-handoff\b','relay-session-handoff')
+    $s=[regex]::Replace($s,'\bops-gestion-relevo\b','relay-session-handoff')
+    $s=[regex]::Replace($s,'\bops-project-init\b','relay-project-init')
+    $s=[regex]::Replace($s,'\bops-project-migrate\b','relay-project-migrate')
+    $s=[regex]::Replace($s,'\bops-git-worktrees\b','relay-git-worktrees')
+    return $s
+}
+function Pm-RenameOutsideBlock([string]$text){
+    $sp=Pm-SplitBlock $text
+    if(-not $sp){return (Pm-RenameLegacySkills $text)}
+    $block=$text.Substring($sp.Before.Length,$text.Length-$sp.Before.Length-$sp.After.Length)
+    return (Pm-RenameLegacySkills $sp.Before)+$block+(Pm-RenameLegacySkills $sp.After)
+}
 function Pm-TextHash([string]$t){Pm-BytesHash ([Text.Encoding]::UTF8.GetBytes(($t -replace "`r",'').TrimEnd()))}
 function Pm-NewBlock([string]$body,[string]$version){
     $b=($body -replace "`r",'').TrimEnd()
@@ -233,15 +248,16 @@ function Invoke-ProjectMigration {
             $texts['AGENTS.md']=$text.TrimEnd()+"`n"
         }elseif($proposal){
             if($AutoPreserveOwnRules){
+                $merged=Pm-RenameOutsideBlock $proposal
                 $present=New-Object 'Collections.Generic.HashSet[string]'
-                foreach($l in ($proposal -split "\r?\n")){$n=Pm-Norm $l;if($n){[void]$present.Add($n)}}
+                foreach($l in ($merged -split "\r?\n")){$n=Pm-Norm $l;if($n){[void]$present.Add($n)}}
                 $required=Pm-ProjectLines $(if($null -ne $current){$current}else{''}) $framework
-                $missing=@($required|Where-Object {-not $present.Contains((Pm-Norm $_))})
+                $missing=@($required|Where-Object {-not $present.Contains((Pm-Norm (Pm-RenameLegacySkills $_)))})
                 if($missing.Count){$r.Code=2;$r.Status='AGENTS_RULES_MISSING';$r.MissingLines=$missing;$r.AgentsProposal=$proposal;return [pscustomobject]$r}
-                $texts['AGENTS.md']=$proposal.TrimEnd()+"`n"
+                $texts['AGENTS.md']=$merged.TrimEnd()+"`n"
             }else{$r.Code=2;$r.Status='AGENTS_REVIEW_REQUIRED';$r.AgentsProposal=$proposal;return [pscustomobject]$r}
         }
-        elseif($automatic){$texts['AGENTS.md']=$automatic}
+        elseif($automatic){$texts['AGENTS.md']=$(if($AutoPreserveOwnRules){Pm-RenameOutsideBlock $automatic}else{$automatic})}
         # Record which framework version this project follows (no timestamps: repeats stay idempotent).
         $texts['.context/agent-ops.json']=([ordered]@{SchemaVersion=1;FrameworkVersion=$frameworkVersion;FrameworkSha=[string]$release.Sha;TemplateHash=$templateHash}|ConvertTo-Json)+"`n"
         foreach($key in $script:keys|Where-Object {$_ -like '.context/*.md'}){

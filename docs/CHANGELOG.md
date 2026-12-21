@@ -7,6 +7,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 ## [Unreleased]
 
 ### Changed
+- Renombrado automático de referencias heredadas `ops-*` (`ops-session-handoff`, `ops-gestion-relevo`, `ops-project-init`, `ops-project-migrate`, `ops-git-worktrees`) a `relay-*` al migrar `AGENTS.md` con `-AutoPreserveOwnRules`, manteniendo intacta `dev-tdd` (`R-021`).
 - Migración silenciosa en segundo plano sin preguntas al usuario (`-AutoPreserveOwnRules` en `ProjectMigration.psm1` y `migrate-project.ps1`, activo por defecto en `SessionStart.psm1`): preserva el 100 % de las reglas propias bajo `## Reglas particulares del proyecto` con respaldo `JournalId` y continúa directo con la solicitud del usuario.
 - `AutoUpdate` y `AutoMigrateClean` pasan a estar activos por defecto para todas las instalaciones (nuevas y existentes, salvo desactivación explícita con `false` o `-NoAutoUpdate` / `-NoAutoMigrateClean`), manteniendo firme R-006 (cada proyecto se migra solo dentro de su propia sesión).
 

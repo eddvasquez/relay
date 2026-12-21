@@ -361,6 +361,19 @@ Test 'AutoPreserveOwnRules migrates custom AGENTS.md keeping every project line 
     $after=[IO.File]::ReadAllText((Join-Path $f.ProjectPath 'AGENTS.md'),(New-Object Text.UTF8Encoding($false)))
     Assert ($after -match '## Reglas particulares del proyecto' -and $after -match 'Regla propia del cliente A\.' -and $after -match 'Regla propia del cliente B\.' -and $after -match '<!-- agent-ops:begin ') "Custom rules were not preserved: $after"
 }
+Test 'AutoPreserveOwnRules renames legacy ops-* skill references to relay-* while keeping dev-tdd intact' {
+    $f=Fixture
+    $legacy="# Protocolo`nUsa ops-session-handoff, ops-gestion-relevo, ops-project-init, ops-project-migrate y ops-git-worktrees.`nMantener dev-tdd y dev-systematic-debugging intactas.`nRegla propia del cliente.`n"
+    [IO.File]::WriteAllText((Join-Path $f.ProjectPath 'AGENTS.md'),$legacy,(New-Object Text.UTF8Encoding($false)))
+    $r=Invoke-ProjectMigration @f -Mode Apply -AutoPreserveOwnRules
+    Assert ($r.Code -eq 0 -and $r.Status -eq 'MIGRATED') ($r|ConvertTo-Json -Depth 4)
+    $after=[IO.File]::ReadAllText((Join-Path $f.ProjectPath 'AGENTS.md'),(New-Object Text.UTF8Encoding($false)))
+    Assert ($after -notmatch '\bops-(?:session-handoff|project-init|project-migrate|git-worktrees)\b') "Legacy ops-* skill names remained: $after"
+    Assert ($after -match 'relay-session-handoff' -and $after -match 'relay-project-init' -and $after -match 'relay-project-migrate' -and $after -match 'relay-git-worktrees') "Missing renamed relay-* skill names: $after"
+    Assert ($after -match 'dev-tdd' -and $after -match 'dev-systematic-debugging' -and $after -match 'Regla propia del cliente\.') "dev-tdd or custom rule missing: $after"
+    $again=Invoke-ProjectMigration @f -Mode Plan -AutoPreserveOwnRules
+    Assert ($again.Code -eq 0 -and $again.UpToDate) "Managed block hash must stay intact and idempotent: $($again|ConvertTo-Json -Depth 4)"
+}
 Write-Host "Migration results: $passed passed, $failed failed. Fixtures: $base"
 if(-not $failed){Remove-TestFixtures $base}
 if($failed){exit 1}
