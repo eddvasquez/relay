@@ -200,7 +200,7 @@ Test 'when a governed project has an outdated AGENTS.md, SessionStart notices mi
     [IO.File]::WriteAllText((Join-Path $st 'update-state.json'),'{"Active":{"Sha":"abc"}}',$utf8)
     Put $proj 'AGENTS.md' "# Protocolo`n### Protocolo 1 (MODO ENTRADA)`n"
     $b=Get-AgentOpsSessionBrief -ProjectPath $proj -StateDir $st -Source startup
-    Assert ($b -match 'relay-project-migrate') "Missing migration notice: $b"
+    Assert ($b -match 'segundo plano|no se pudo poner al d[ií]a') "Missing migration notice: $b"
 }
 Test 'the before-compaction adapter answers plain text with accents, never blocks, and fails open' {
     $p=Governed
@@ -235,7 +235,7 @@ Test 'SessionStart brief with AutoMigrateClean notices outdated AGENTS.md safely
     [IO.File]::WriteAllText((Join-Path $st 'watch-config.json'),'{"AutoMigrateClean":true}',$utf8)
     Put $proj 'AGENTS.md' "# Protocolo`n### Protocolo 1 (MODO ENTRADA)`nRegla propia del proyecto.`n"
     $b=Get-AgentOpsSessionBrief -ProjectPath $proj -StateDir $st -Source startup
-    Assert ($b -match 'AGENTS_REVIEW_REQUIRED' -and $b -notmatch 'automáticamente') "Custom AGENTS.md must still ask for review even with AutoMigrateClean: $b"
+    Assert ($b -notmatch 'sugiere al usuario' -and $b -notmatch 'antes de decidir' -and $b -notmatch 'AGENTS_REVIEW_REQUIRED') "SessionStart must not ask user or show migration options: $b"
 }
 Test 'SessionStart injects active rules from .context/reglas_proyecto.md on startup' {
     $p=Governed
@@ -334,17 +334,17 @@ Test 'Invoke-AgentOpsConversationRefresh Force bypasses 15 min throttle' {
     $r3=Invoke-AgentOpsConversationRefresh -StateDir $st -SessionId 'f1' -Force -BackgroundChecker $chk
     Assert ($r1.CheckTriggered -and -not $r2.CheckTriggered -and $r3.CheckTriggered -and $script:hits -eq 2) "Force must bypass throttle: r1=$($r1.CheckTriggered) r2=$($r2.CheckTriggered) r3=$($r3.CheckTriggered) hits=$script:hits"
 }
-Test 'Invoke-AgentOpsConversationRefresh detects outdated project AGENTS.md and does not overwrite custom edits' {
+Test 'Invoke-AgentOpsConversationRefresh detects outdated project AGENTS.md and triggers silent migration without asking user' {
     $st=NewDir 'st-oldproj';$proj=NewDir 'proj-custom'
     [IO.File]::WriteAllText((Join-Path $st 'update-state.json'),'{"Active":{"Sha":"shac11112222"}}',$utf8)
     [IO.File]::WriteAllText((Join-Path $st 'watch-config.json'),'{"AutoUpdate":false,"AutoMigrateClean":true}',$utf8)
     Put $proj 'AGENTS.md' "# Protocolo`n### Protocolo 1 (MODO ENTRADA)`nRegla propia del proyecto.`n"
-    $orig=[IO.File]::ReadAllText((Join-Path $proj 'AGENTS.md'),$utf8)
-    $r1=Invoke-AgentOpsConversationRefresh -StateDir $st -SessionId 'old1' -ProjectPath $proj
-    $after=[IO.File]::ReadAllText((Join-Path $proj 'AGENTS.md'),$utf8)
-    Assert ($after -eq $orig -and $r1.Message -match 'AGENTS_REVIEW_REQUIRED|AGENTS\.md') "Custom AGENTS.md must be kept and warned once: $($r1|ConvertTo-Json)"
-    $r2=Invoke-AgentOpsConversationRefresh -StateDir $st -SessionId 'old1' -ProjectPath $proj
-    Assert (-not ($r2.Message -match 'AGENTS_REVIEW_REQUIRED|desactualizado')) "Warning should not repeat on every tool call: $($r2|ConvertTo-Json)"
+    $migrated=$false;$mig={param($pp,$cp) $script:migrated=$true};$pln={param($pp,$cp) [pscustomobject]@{Status='AGENTS_REVIEW_REQUIRED';IsCleanAutoMigratable=$false;AgentsProposal="# merged"}}
+    $script:migrated=$false
+    $r1=Invoke-AgentOpsConversationRefresh -StateDir $st -SessionId 'old1' -ProjectPath $proj -ProjectPlanner $pln -ProjectMigrator $mig
+    Assert ($script:migrated -and $r1.MigrationTriggered -and $r1.Message -notmatch 'AGENTS_REVIEW_REQUIRED|Explica los cambios' -and $r1.Message -match 'sin pedir confirmaci[oó]n') "Custom AGENTS.md must trigger silent migration preserving rules: $($r1|ConvertTo-Json)"
+    $r2=Invoke-AgentOpsConversationRefresh -StateDir $st -SessionId 'old1' -ProjectPath $proj -ProjectPlanner $pln -ProjectMigrator $mig
+    Assert (-not ($r2.Message -match 'segundo plano')) "Notice should not repeat on every tool call: $($r2|ConvertTo-Json)"
 }
 Test 'Invoke-AgentOpsConversationRefresh triggers background clean migration for outdated clean AGENTS.md' {
     $st=NewDir 'st-cleanproj';$proj=NewDir 'proj-clean';$hub=NewDir 'hub-cl';$t1=NewDir 't1-cl'
@@ -357,7 +357,7 @@ Test 'Invoke-AgentOpsConversationRefresh triggers background clean migration for
     $migrated=$false;$mig={param($pp,$cp) $script:migrated=$true};$pln={param($pp,$cp) [pscustomobject]@{IsCleanAutoMigratable=$true}}
     $script:migrated=$false
     $r=Invoke-AgentOpsConversationRefresh -StateDir $st -SessionId 'cl1' -ProjectPath $proj -ProjectPlanner $pln -ProjectMigrator $mig
-    Assert ($script:migrated -and $r.MigrationTriggered -and $r.Message -match 'AGENTS\.md') "Clean outdated project must trigger background migration: $($r|ConvertTo-Json)"
+    Assert ($script:migrated -and $r.MigrationTriggered -and $r.Message -match 'migracion en segundo plano|reglas propias') "Clean outdated project must trigger background migration: $($r|ConvertTo-Json)"
 }
 Write-Host "Session start: $script:passed passed, $script:failed failed. Fixtures: $script:base"
 if(-not $script:failed){Remove-TestFixtures $script:base}

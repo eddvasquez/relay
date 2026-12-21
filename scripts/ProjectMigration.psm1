@@ -121,7 +121,7 @@ function Invoke-ProjectMigration {
           [string]$ConfigPath=(Join-Path $env:LOCALAPPDATA 'AgentOps/watch-config.json'),
           [ValidateSet('Plan','Apply','Rollback','Defer')][string]$Mode='Plan',[string[]]$ImportSources=@(),
           [string]$AgentsCandidatePath='',[string]$ExpectedAgentsHash='',[string]$ApprovedRemovalsPath='',
-          [string]$Journal='',[switch]$Commit,
+          [string]$Journal='',[switch]$Commit,[switch]$AutoPreserveOwnRules,
           [scriptblock]$ReleaseResolver,[scriptblock]$FaultHook)
     $r=[ordered]@{Code=0;Status='PLANNED';Project=$null;Actions=@();ImportSources=@();AgentsHash=$null;AgentsProposal=$null;MissingLines=@();HarnessInstructions=@();UpToDate=$false;IsCleanAutoMigratable=$false;GitHook=$null;Deferred=$false;Issues=@();Conflicts=@();RescueManifest=$null;Journal=$null;JournalId=$null;RestoreRef=$null;Commit=$null}
     $updateLock=$null;$syncLock=$null;$u=$false;$l=$false;$pending=$null;$project=$null;$cfg=$null;$applying=$false;$metadataComplete=$false
@@ -231,7 +231,16 @@ function Invoke-ProjectMigration {
             $missing=@($required|Where-Object {-not $present.Contains((Pm-Norm $_)) -and -not $approved.Contains((Pm-Norm $_))})
             if($missing.Count){$r.Code=2;$r.Status='AGENTS_RULES_MISSING';$r.MissingLines=$missing;$r.AgentsProposal=$proposal;return [pscustomobject]$r}
             $texts['AGENTS.md']=$text.TrimEnd()+"`n"
-        }elseif($proposal){$r.Code=2;$r.Status='AGENTS_REVIEW_REQUIRED';$r.AgentsProposal=$proposal;return [pscustomobject]$r}
+        }elseif($proposal){
+            if($AutoPreserveOwnRules){
+                $present=New-Object 'Collections.Generic.HashSet[string]'
+                foreach($l in ($proposal -split "\r?\n")){$n=Pm-Norm $l;if($n){[void]$present.Add($n)}}
+                $required=Pm-ProjectLines $(if($null -ne $current){$current}else{''}) $framework
+                $missing=@($required|Where-Object {-not $present.Contains((Pm-Norm $_))})
+                if($missing.Count){$r.Code=2;$r.Status='AGENTS_RULES_MISSING';$r.MissingLines=$missing;$r.AgentsProposal=$proposal;return [pscustomobject]$r}
+                $texts['AGENTS.md']=$proposal.TrimEnd()+"`n"
+            }else{$r.Code=2;$r.Status='AGENTS_REVIEW_REQUIRED';$r.AgentsProposal=$proposal;return [pscustomobject]$r}
+        }
         elseif($automatic){$texts['AGENTS.md']=$automatic}
         # Record which framework version this project follows (no timestamps: repeats stay idempotent).
         $texts['.context/agent-ops.json']=([ordered]@{SchemaVersion=1;FrameworkVersion=$frameworkVersion;FrameworkSha=[string]$release.Sha;TemplateHash=$templateHash}|ConvertTo-Json)+"`n"

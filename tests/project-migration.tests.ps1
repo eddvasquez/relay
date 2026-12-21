@@ -352,6 +352,15 @@ Test 'clean project migration sets IsCleanAutoMigratable=$true; custom AGENTS.md
     $pCustom=Invoke-ProjectMigration @f -Mode Plan
     Assert (-not $pCustom.IsCleanAutoMigratable -and $pCustom.Status -eq 'AGENTS_REVIEW_REQUIRED') ($pCustom|ConvertTo-Json -Depth 4)
 }
+Test 'AutoPreserveOwnRules migrates custom AGENTS.md keeping every project line under Reglas particulares del proyecto' {
+    $f=Fixture
+    $custom="# Protocolo`nRegla propia del cliente A.`nRegla propia del cliente B.`n"
+    [IO.File]::WriteAllText((Join-Path $f.ProjectPath 'AGENTS.md'),$custom,(New-Object Text.UTF8Encoding($false)))
+    $r=Invoke-ProjectMigration @f -Mode Apply -AutoPreserveOwnRules
+    Assert ($r.Code -eq 0 -and $r.Status -eq 'MIGRATED' -and $r.JournalId) ($r|ConvertTo-Json -Depth 4)
+    $after=[IO.File]::ReadAllText((Join-Path $f.ProjectPath 'AGENTS.md'),(New-Object Text.UTF8Encoding($false)))
+    Assert ($after -match '## Reglas particulares del proyecto' -and $after -match 'Regla propia del cliente A\.' -and $after -match 'Regla propia del cliente B\.' -and $after -match '<!-- agent-ops:begin ') "Custom rules were not preserved: $after"
+}
 Write-Host "Migration results: $passed passed, $failed failed. Fixtures: $base"
 if(-not $failed){Remove-TestFixtures $base}
 if($failed){exit 1}

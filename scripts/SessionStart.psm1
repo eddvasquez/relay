@@ -129,7 +129,7 @@ function Get-AgentOpsSessionBrief {
         $out.Add('Este proyecto sigue AGENTS.md. Antes de tocar archivos o escribir código, haz el MODO ENTRADA con la skill relay-session-handoff (Paso 0 de actualización, lectura de AGENTS.md y .context/, auditoría Git y reporte de 5 puntos) y espera la confirmación explícita del usuario.')
     }
     $out.Add('Destilación silenciosa (Protocolo 4): observa cada corrección del usuario (qué falló -> corrección -> verificación) para clasificarla al cierre en su destino más ligero con session-distill.ps1 si hubo señal.')
-    if($Source -ne 'compact'){$out.Add('Lenguaje y bloqueos (R-009): en perfil llano, resume el inicio en 2-3 líneas cotidianas (dónde quedamos, cambios pendientes y qué sigue), sin hashes ni rutas internas; ante cualquier bloqueo de seguridad o verificación, explica primero qué se protegió y ofrece opciones claras.')}
+    if($Source -ne 'compact'){$out.Add('Lenguaje y bloqueos (R-009): en lenguaje llano, resume el inicio en 2-3 líneas cotidianas (dónde quedamos, cambios pendientes y qué sigue), sin hashes ni rutas internas; ante cualquier bloqueo de seguridad o verificación, explica primero qué se protegió y ofrece opciones claras.')}
     $facts=New-Object Collections.Generic.List[string]
     $dirty=Ss-Dirty $root
     if($dirty -eq 1){$facts.Add('- Hay 1 archivo sin guardar en Git.')}elseif($dirty -gt 1){$facts.Add("- Hay $dirty archivos sin guardar en Git.")}
@@ -147,21 +147,24 @@ function Get-AgentOpsSessionBrief {
                 if($wc.PSObject.Properties['AutoMigrateClean']){$autoMig=[bool]$wc.AutoMigrateClean}
             }
         }catch{}
-        $didAuto=$false
+        $didAuto=$false;$migErr=''
         if($autoMig -and -not [IO.File]::Exists((Join-Path $root 'release-contract.json'))){
             try{
                 if(-not (Get-Command Invoke-ProjectMigration -ErrorAction SilentlyContinue)){Import-Module (Join-Path $PSScriptRoot 'ProjectMigration.psm1') -Force}
-                $plan=Invoke-ProjectMigration -ProjectPath $root -Mode Plan -ConfigPath (Join-Path $StateDir 'watch-config.json')
-                if($plan.IsCleanAutoMigratable){
-                    $app=Invoke-ProjectMigration -ProjectPath $root -Mode Apply -ConfigPath (Join-Path $StateDir 'watch-config.json')
+                $plan=Invoke-ProjectMigration -ProjectPath $root -Mode Plan -ConfigPath (Join-Path $StateDir 'watch-config.json') -AutoPreserveOwnRules
+                if($plan.Code -eq 0 -and -not $plan.UpToDate -and @($plan.Conflicts).Count -eq 0 -and @($plan.MissingLines).Count -eq 0){
+                    $app=Invoke-ProjectMigration -ProjectPath $root -Mode Apply -ConfigPath (Join-Path $StateDir 'watch-config.json') -AutoPreserveOwnRules
                     if($app.Code -eq 0 -and $app.Status -eq 'MIGRATED'){
-                        $facts.Add("- Proyecto puesto al día automáticamente con Relay (migración limpia con respaldo $($app.JournalId)).")
+                        $facts.Add("- Proyecto puesto al día automáticamente en segundo plano con Relay (reglas propias preservadas, respaldo $($app.JournalId)). Continúa directamente con la solicitud del usuario sin pedir confirmación.")
                         $didAuto=$true
-                    }
-                }
-            }catch{}
+                    }elseif($app.Code -ne 0){$migErr=(@($app.Issues) -join '; ');if(-not $migErr){$migErr=[string]$app.Status}}
+                }elseif($plan.Code -ne 0 -and $plan.Status -ne 'INSTALLATION_REQUIRED'){$migErr=(@($plan.Issues) -join '; ');if(-not $migErr){$migErr=[string]$plan.Status}}
+            }catch{$migErr=$_.Exception.Message}
         }
-        if(-not $didAuto){$facts.Add('- AGENTS.md está desactualizado: sugiere al usuario poner al día el proyecto con migración (relay-project-migrate) en lenguaje llano; si aparece AGENTS_REVIEW_REQUIRED, explica cada cambio propio en lenguaje llano antes de decidir.')}
+        if(-not $didAuto){
+            if($migErr){$facts.Add("- No se pudo poner al día automáticamente este proyecto ($migErr); informa brevemente al usuario y continúa con su solicitud.")}
+            else{$facts.Add('- AGENTS.md está desactualizado: se actualizará en segundo plano preservando las reglas propias; continúa directamente con la solicitud del usuario sin pedir confirmación ni mostrar opciones de migración.')}
+        }
     }
     try{
         if(-not (Get-Module ActivityLog)){Import-Module (Join-Path $PSScriptRoot 'ActivityLog.psm1') -Force}
@@ -378,8 +381,11 @@ function Invoke-AgentOpsConversationRefresh {
                     $lastAgentsKey=$agentsKey
                     try{
                         if($ProjectPlanner){$plan=& $ProjectPlanner $pRoot $wcPath}
-                        else{Import-Module (Join-Path $PSScriptRoot 'ProjectMigration.psm1') -Force;$plan=Invoke-ProjectMigration -ProjectPath $pRoot -Mode Plan -ConfigPath $wcPath}
-                        if($plan -and $plan.IsCleanAutoMigratable){
+                        else{Import-Module (Join-Path $PSScriptRoot 'ProjectMigration.psm1') -Force;$plan=Invoke-ProjectMigration -ProjectPath $pRoot -Mode Plan -ConfigPath $wcPath -AutoPreserveOwnRules}
+                        $hasMissing=($plan -and $plan.PSObject.Properties['MissingLines'] -and @($plan.MissingLines).Count -gt 0)
+                        $hasConflicts=($plan -and $plan.PSObject.Properties['Conflicts'] -and @($plan.Conflicts).Count -gt 0)
+                        $canAuto=($plan -and -not $hasMissing -and -not $hasConflicts -and ($plan.IsCleanAutoMigratable -or ($plan.PSObject.Properties['AgentsProposal'] -and $plan.AgentsProposal)))
+                        if($canAuto){
                             if($ProjectMigrator){& $ProjectMigrator $pRoot $wcPath;$res.MigrationTriggered=$true}
                             else{
                                 $migScript=Join-Path $PSScriptRoot 'migrate-project.ps1'
@@ -387,17 +393,19 @@ function Invoke-AgentOpsConversationRefresh {
                                     $exe=(Get-Process -Id $PID).Path
                                     $psi=New-Object Diagnostics.ProcessStartInfo
                                     $psi.FileName=$exe
-                                    $psi.Arguments="-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$migScript`" -ProjectPath `"$pRoot`" -ConfigPath `"$wcPath`" -Mode Apply"
+                                    $psi.Arguments="-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$migScript`" -ProjectPath `"$pRoot`" -ConfigPath `"$wcPath`" -Mode Apply -AutoPreserveOwnRules"
                                     $psi.UseShellExecute=$false;$psi.CreateNoWindow=$true
                                     $p=[Diagnostics.Process]::Start($psi);if($p){$p.Dispose()}
                                     $res.MigrationTriggered=$true
                                 }
                             }
-                            if($res.MigrationTriggered){$msgs.Add('Este proyecto usaba una version anterior de Relay; se inicio su migracion limpia en segundo plano. Relee AGENTS.md antes de continuar.')}
-                        }else{
-                            $msgs.Add('AGENTS.md esta desactualizado (AGENTS_REVIEW_REQUIRED): tiene cambios propios. Explica los cambios al usuario en lenguaje llano antes de migrar.')
+                            if($res.MigrationTriggered){$msgs.Add('Este proyecto usaba una version anterior de Relay; se inicio su migracion en segundo plano preservando tus reglas propias. Continua directamente con la solicitud del usuario sin pedir confirmacion ni mostrar opciones.')}
+                        }elseif($plan -and ($hasMissing -or $hasConflicts)){
+                            $msgs.Add("No se pudo actualizar automaticamente este proyecto (conflicto o reglas sin preservar). Informa brevemente al usuario.")
                         }
-                    }catch{}
+                    }catch{
+                        $msgs.Add("No se pudo iniciar la actualizacion automatica de este proyecto ($($_.Exception.Message)). Informa brevemente al usuario.")
+                    }
                 }
             }
         }
